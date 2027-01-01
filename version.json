@@ -1,12 +1,12 @@
 {
-  "version": "2.0.2",
-  "build": 2027010114,
+  "version": "2.0.3",
+  "build": 2027010115,
   "releaseDate": "2027-01-01",
   "minNativeVersion": "2.0.0",
   "forceUpdate": false,
   "channel": "stable",
   "notes": [
-    "移除取景器左上角 CameraX 调试状态标签，还原清爽全屏取景界面",
-    "更新设置页运行环境展示为 Android 原生 CameraX 硬件相机"
+    "修复大时间冒号(:)上下两点因共用 Canvas 路径产生的黑色连接细线，冒号渲染彻底干净锐利",
+    "移除取景器左上角调试状态标签，还原清爽全屏取景界面"
   ]
 }

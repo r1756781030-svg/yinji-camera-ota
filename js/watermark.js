@@ -83,19 +83,19 @@
     const centerX = x + tm.sepW / 2;
     const capH = 44 * u;
     const midY = baseLineY - capH * 0.5;
-    if (state.timeSep === '.') {
-      const r = 3.0 * u;
+    const drawDot = (cx, cy, r) => {
       c.beginPath();
-      c.arc(centerX, baseLineY - capH * 0.14, r, 0, Math.PI * 2);
+      c.arc(cx, cy, r, 0, Math.PI * 2);
       c.stroke();
       c.fill();
+    };
+
+    if (state.timeSep === '.') {
+      drawDot(centerX, baseLineY - capH * 0.14, 3.0 * u);
     } else {
       const r = 2.7 * u;
-      c.beginPath();
-      c.arc(centerX, midY - 8 * u, r, 0, Math.PI * 2);
-      c.arc(centerX, midY + 8 * u, r, 0, Math.PI * 2);
-      c.stroke();
-      c.fill();
+      drawDot(centerX, midY - 8 * u, r);
+      drawDot(centerX, midY + 8 * u, r);
     }
     x += tm.sepW;
 
@@ -108,11 +108,8 @@
     if (state.secStyle === 'colon') {
       const r = 2.6 * u;
       const sx = x + 7.5 * u;
-      c.beginPath();
-      c.arc(sx, midY - 7.5 * u, r, 0, Math.PI * 2);
-      c.arc(sx, midY + 7.5 * u, r, 0, Math.PI * 2);
-      c.stroke();
-      c.fill();
+      drawDot(sx, midY - 7.5 * u, r);
+      drawDot(sx, midY + 7.5 * u, r);
       x += 15 * u;
       c.strokeText(p.s, x, baseLineY);
       c.fillText(p.s, x, baseLineY);
