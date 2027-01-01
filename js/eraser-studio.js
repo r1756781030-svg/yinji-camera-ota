@@ -7,9 +7,19 @@
 
   const MAX_HISTORY = 10;
 
+  const NUM_FONTS = [
+    { id: 'din', name: 'DIN纤细', family: '"YinjiDIN", "DIN Alternate", "Helvetica Neue", Arial, sans-serif' },
+    { id: 'sans', name: '现代黑体', family: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Roboto", "PingFang SC", sans-serif' },
+    { id: 'bold', name: '粗黑海报', family: '"Arial Black", "Impact", "PingFang SC", sans-serif' },
+    { id: 'mono', name: '等宽编号', family: 'ui-monospace, "Roboto Mono", "SFMono-Regular", Menlo, Consolas, monospace' },
+    { id: 'serif', name: '公文衬线', family: 'Georgia, "Times New Roman", "Songti SC", serif' },
+    { id: 'round', name: '圆润柔和', family: '"Trebuchet MS", "Verdana", "PingFang SC", sans-serif' },
+    { id: 'lcd', name: '7段液晶', family: 'monospace' }
+  ];
+
   const studio = (YinjiApp.eraserStudio = {
     open: false,
-    tool: 'brush', // brush(画笔涂抹) | rect(框选整块消除) | clone(仿制印章)
+    tool: 'brush', // brush(画笔涂抹) | rect(框选整块消除) | clone(仿制印章) | numedit(框选智能改数字)
     mode: 'smart', // smart(智能纹理修补) | smooth(柔和渐变平滑)
     brushSize: 34, // 屏幕像素直径对应的画布基准半径
     comparing: false,
@@ -18,7 +28,7 @@
     origImg: null,
     workCanvas: null, // 全分辨率工作画布
     maskCanvas: null, // 与 workCanvas 同分辨率的涂抹蒙版
-    history: [], // ImageData / dataURL 快照用于撤销
+    history: [], // ImageData 快照用于撤销
     // 视图缩放与平移
     viewScale: 1,
     viewPanX: 0,
@@ -28,7 +38,26 @@
     rectCur: null,
     // 仿制印章状态
     cloneSource: null, // { x, y }
-    cloneOffset: null // { dx, dy }
+    cloneOffset: null, // { dx, dy }
+    // 智能原位改数字状态（非破坏性实时精调）
+    numEdit: {
+      active: false,
+      backupSnap: null,
+      text: '18:30',
+      x: 0,
+      y: 0,
+      fontId: 'din',
+      fontSize: 56,
+      weight: 500,
+      stretchX: 100, // 宽窄比 60~140 (%)
+      letterSpacing: 0, // 字间距 px
+      rotateDeg: 0, // 倾斜/旋转 -15~+15 度
+      color: '#ffffff',
+      alpha: 0.96,
+      blur: 0.3, // 匹配原图轻柔化 0~2.0 px
+      shadow: 0.45, // 阴影深度 0~1.0
+      grain: 18 // 照片颗粒噪点融合 0~100
+    }
   });
 
   let dispCanvas = null;
@@ -124,19 +153,28 @@
       dispCtx.restore();
     }
 
-    // 框选预览虚线框
-    if (studio.tool === 'rect' && studio.rectStart && studio.rectCur) {
+    // 框选预览虚线框（支持「框选整块消除」与「框选智能改数字」）
+    if ((studio.tool === 'rect' || studio.tool === 'numedit') && studio.rectStart && studio.rectCur) {
       const rx = Math.min(studio.rectStart.x, studio.rectCur.x) * tr.scale + tr.ox;
       const ry = Math.min(studio.rectStart.y, studio.rectCur.y) * tr.scale + tr.oy;
       const rw = Math.abs(studio.rectCur.x - studio.rectStart.x) * tr.scale;
       const rh = Math.abs(studio.rectCur.y - studio.rectStart.y) * tr.scale;
-      dispCtx.fillStyle = 'rgba(239, 68, 68, 0.32)';
+      dispCtx.fillStyle = studio.tool === 'numedit' ? 'rgba(59, 130, 246, 0.28)' : 'rgba(239, 68, 68, 0.32)';
       dispCtx.fillRect(rx, ry, rw, rh);
-      dispCtx.strokeStyle = '#facc15';
+      dispCtx.strokeStyle = studio.tool === 'numedit' ? '#38bdf8' : '#facc15';
       dispCtx.lineWidth = 3;
       dispCtx.setLineDash([10, 6]);
       dispCtx.strokeRect(rx, ry, rw, rh);
       dispCtx.setLineDash([]);
+    }
+
+    // 实时预览「智能原位改数字」浮层（非破坏性，支持单指拖动 1px 精准对齐）
+    if (studio.numEdit.active && !studio.comparing) {
+      dispCtx.save();
+      dispCtx.translate(tr.ox, tr.oy);
+      dispCtx.scale(tr.scale, tr.scale);
+      drawNumberOverlay(dispCtx, studio.numEdit, true);
+      dispCtx.restore();
     }
 
     // 仿制印章取样十字准星
@@ -424,6 +462,411 @@
     studio.cloneSource = { x: sx, y: sy };
   }
 
+  // ---------- 离线智能数字像素特征分析 + 7套数字字体融合渲染 ----------
+  function rgbToHex(r, g, b) {
+    const h = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return `#${h(r)}${h(g)}${h(b)}`;
+  }
+
+  const LCD_SEGS = {
+    '0': [1, 1, 1, 1, 1, 1, 0], '1': [0, 1, 1, 0, 0, 0, 0], '2': [1, 1, 0, 1, 1, 0, 1],
+    '3': [1, 1, 1, 1, 0, 0, 1], '4': [0, 1, 1, 0, 0, 1, 1], '5': [1, 0, 1, 1, 0, 1, 1],
+    '6': [1, 0, 1, 1, 1, 1, 1], '7': [1, 1, 1, 0, 0, 0, 0], '8': [1, 1, 1, 1, 1, 1, 1],
+    '9': [1, 1, 1, 1, 0, 1, 1], '-': [0, 0, 0, 0, 0, 0, 1]
+  };
+
+  function drawLcdString(c, str, size, color, spacing) {
+    const dh = size * 0.78;
+    const dw = dh * 0.54;
+    const t = Math.max(2, dh * 0.11);
+    const gap = dw * 0.24 + spacing;
+
+    // 测总宽以便严格居中绘制
+    let totalW = 0;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === ':' || ch === '.') totalW += t * 2.2 + gap * 0.6;
+      else if (ch === ' ') totalW += dw * 0.55;
+      else totalW += dw + gap;
+    }
+    if (totalW > 0) totalW -= gap;
+
+    let x = -totalW / 2;
+    const y = -dh / 2;
+    c.fillStyle = color;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === ':') {
+        const r = Math.max(1.5, t * 0.55);
+        c.beginPath(); c.arc(x + t, y + dh * 0.32, r, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(x + t, y + dh * 0.68, r, 0, Math.PI * 2); c.fill();
+        x += t * 2.2 + gap * 0.6;
+      } else if (ch === '.') {
+        const r = Math.max(1.5, t * 0.58);
+        c.beginPath(); c.arc(x + t, y + dh - r, r, 0, Math.PI * 2); c.fill();
+        x += t * 2.2 + gap * 0.6;
+      } else if (ch === ' ') {
+        x += dw * 0.55;
+      } else {
+        const segs = LCD_SEGS[ch];
+        if (segs) {
+          const hh = dh / 2;
+          const g = t * 0.32;
+          const rects = [
+            [x + t, y, dw - 2 * t, t],
+            [x + dw - t, y + t, t, hh - t - g],
+            [x + dw - t, y + hh + g, t, hh - t - g],
+            [x + t, y + dh - t, dw - 2 * t, t],
+            [x, y + hh + g, t, hh - t - g],
+            [x, y + t, t, hh - t - g],
+            [x + t, y + hh - t / 2, dw - 2 * t, t]
+          ];
+          for (let s = 0; s < 7; s++) {
+            if (!segs[s]) continue;
+            const [rx, ry, rw, rh] = rects[s];
+            c.fillRect(rx, ry, Math.max(1, rw), Math.max(1, rh));
+          }
+        }
+        x += dw + gap;
+      }
+    }
+    return { w: Math.max(24, totalW), h: dh };
+  }
+
+  /**
+   * 渲染高拟真数字覆盖层（支持宽窄比/字距/旋转/柔化/阴影/原图颗粒噪点融合）
+   */
+  function drawNumberOverlay(ctx, cfg, showGuideBox = false) {
+    const text = String(cfg.text || '');
+    if (!text) return;
+    const fontMeta = NUM_FONTS.find((f) => f.id === cfg.fontId) || NUM_FONTS[0];
+    const sz = Math.max(10, Number(cfg.fontSize || 48));
+    const sx = Math.max(0.5, Math.min(1.6, Number(cfg.stretchX || 100) / 100));
+    const spacing = Number(cfg.letterSpacing || 0);
+    const rad = (Number(cfg.rotateDeg || 0) * Math.PI) / 180;
+
+    // 使用局部离屏画布渲染再合成，确保微柔化模糊 + 传感器颗粒噪点只作用于文字本身！
+    const pad = Math.max(28, Math.round(sz * 0.7));
+    const measC = document.createElement('canvas').getContext('2d');
+    measC.font = `${cfg.weight || 500} ${sz}px ${fontMeta.family}`;
+    let estW = measC.measureText(text).width + Math.abs(spacing) * text.length + sz;
+    if (cfg.fontId === 'lcd') estW = text.length * sz * 0.7 + Math.abs(spacing) * text.length + sz;
+    const offW = Math.max(64, Math.ceil(estW * sx + pad * 2));
+    const offH = Math.max(48, Math.ceil(sz * 1.6 + pad * 2));
+
+    const off = document.createElement('canvas');
+    off.width = offW;
+    off.height = offH;
+    const oc = off.getContext('2d');
+
+    oc.save();
+    oc.translate(offW / 2, offH / 2);
+    oc.scale(sx, 1);
+
+    if (cfg.blur > 0.05) {
+      oc.filter = `blur(${cfg.blur.toFixed(2)}px)`;
+    }
+    if (cfg.shadow > 0.02) {
+      oc.shadowColor = `rgba(0, 0, 0, ${Math.min(0.95, cfg.shadow).toFixed(2)})`;
+      oc.shadowBlur = Math.max(2, sz * 0.14);
+      oc.shadowOffsetX = 0;
+      oc.shadowOffsetY = Math.max(1, sz * 0.03);
+    }
+
+    let boxW = estW;
+    let boxH = sz * 0.9;
+
+    if (cfg.fontId === 'lcd') {
+      const dim = drawLcdString(oc, text, sz, cfg.color || '#ffffff', spacing);
+      boxW = dim.w * sx;
+      boxH = dim.h;
+    } else {
+      oc.font = `${cfg.weight || 500} ${sz}px ${fontMeta.family}`;
+      oc.fillStyle = cfg.color || '#ffffff';
+      oc.textBaseline = 'middle';
+      oc.textAlign = 'left';
+
+      if (Math.abs(spacing) < 0.1) {
+        const tw = oc.measureText(text).width;
+        oc.fillText(text, -tw / 2, 0);
+        boxW = tw * sx;
+      } else {
+        const chars = Array.from(text);
+        const widths = chars.map((ch) => oc.measureText(ch).width);
+        const totalW = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+        let cx = -totalW / 2;
+        chars.forEach((ch, idx) => {
+          oc.fillText(ch, cx, 0);
+          cx += widths[idx] + spacing;
+        });
+        boxW = totalW * sx;
+      }
+    }
+    oc.restore();
+
+    // 真实照片颗粒噪点融合（消除新数字“太干净一眼假”的违和感）
+    const grainAmt = Number(cfg.grain || 0);
+    if (grainAmt > 2) {
+      const id = oc.getImageData(0, 0, offW, offH);
+      const d = id.data;
+      const strength = grainAmt * 0.45;
+      let seed = (Math.round(cfg.x) * 31 + Math.round(cfg.y) * 17 + text.length * 131) >>> 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] > 20) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const n = (((seed >>> 16) & 255) / 255 - 0.5) * strength;
+          d[i] = Math.max(0, Math.min(255, d[i] + n));
+          d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+          d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+        }
+      }
+      oc.putImageData(id, 0, 0);
+    }
+
+    ctx.save();
+    ctx.translate(cfg.x, cfg.y);
+    if (Math.abs(rad) > 0.001) ctx.rotate(rad);
+    ctx.globalAlpha = Math.max(0.15, Math.min(1, Number(cfg.alpha || 0.96)));
+    ctx.drawImage(off, -offW / 2, -offH / 2);
+
+    if (showGuideBox) {
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = Math.max(1.5, sz * 0.035);
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(-boxW / 2 - 6, -boxH / 2 - 5, boxW + 12, boxH + 10);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 对框选区域执行像素级数字样式检测：
+   * 自动分析前景色、真实字高字号、笔画粗细、瘦长比、阴影及背景颗粒度，并自动擦除原数字
+   */
+  function startSmartNumberEdit(bx, by, bw, bh) {
+    if (!studio.workCanvas) return;
+    const W = studio.workCanvas.width;
+    const H = studio.workCanvas.height;
+    const x0 = Math.max(0, Math.floor(bx));
+    const y0 = Math.max(0, Math.floor(by));
+    const x1 = Math.min(W, Math.ceil(bx + bw));
+    const y1 = Math.min(H, Math.ceil(by + bh));
+    const rw = x1 - x0;
+    const rh = y1 - y0;
+    if (rw < 8 || rh < 8) return;
+
+    const wCtx = studio.workCanvas.getContext('2d');
+    // 1. 备份完整画面用于「取消」无损回退
+    studio.numEdit.backupSnap = wCtx.getImageData(0, 0, W, H);
+
+    // 2. 采样框外 6px 环带估算背景均色与颗粒度
+    const ringPad = 6;
+    const rx0 = Math.max(0, x0 - ringPad);
+    const ry0 = Math.max(0, y0 - ringPad);
+    const rx1 = Math.min(W, x1 + ringPad);
+    const ry1 = Math.min(H, y1 + ringPad);
+    const ringW = rx1 - rx0;
+    const ringH = ry1 - ry0;
+    const sampleData = wCtx.getImageData(rx0, ry0, ringW, ringH).data;
+
+    let bgR = 0, bgG = 0, bgB = 0, bgN = 0;
+    const bgLumas = [];
+    for (let py = 0; py < ringH; py++) {
+      for (let px = 0; px < ringW; px++) {
+        const gx = rx0 + px;
+        const gy = ry0 + py;
+        if (gx < x0 || gx >= x1 || gy < y0 || gy >= y1) {
+          const i = (py * ringW + px) * 4;
+          const r = sampleData[i], g = sampleData[i + 1], b = sampleData[i + 2];
+          bgR += r; bgG += g; bgB += b; bgN++;
+          bgLumas.push(0.299 * r + 0.587 * g + 0.114 * b);
+        }
+      }
+    }
+    if (bgN > 0) { bgR /= bgN; bgG /= bgN; bgB /= bgN; }
+    const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+    let varSum = 0;
+    bgLumas.forEach((l) => { varSum += (l - bgLuma) * (l - bgLuma); });
+    const bgNoiseStd = bgLumas.length ? Math.sqrt(varSum / bgLumas.length) : 8;
+
+    // 3. 在框内分离前景数字像素（按与背景色差最大者聚类）
+    const boxData = wCtx.getImageData(x0, y0, rw, rh).data;
+    let maxDist = 0;
+    const dists = new Float32Array(rw * rh);
+    for (let i = 0; i < rw * rh; i++) {
+      const dr = boxData[i * 4] - bgR;
+      const dg = boxData[i * 4 + 1] - bgG;
+      const db = boxData[i * 4 + 2] - bgB;
+      const d = Math.abs(dr) + Math.abs(dg) + Math.abs(db);
+      dists[i] = d;
+      if (d > maxDist) maxDist = d;
+    }
+
+    const thresh = Math.max(46, maxDist * 0.44);
+    let fgR = 0, fgG = 0, fgB = 0, fgN = 0;
+    let fgMinX = rw, fgMaxX = 0, fgMinY = rh, fgMaxY = 0;
+    const colHits = new Uint16Array(rw);
+
+    for (let py = 0; py < rh; py++) {
+      for (let px = 0; px < rw; px++) {
+        const idx = py * rw + px;
+        if (dists[idx] >= thresh) {
+          fgR += boxData[idx * 4];
+          fgG += boxData[idx * 4 + 1];
+          fgB += boxData[idx * 4 + 2];
+          fgN++;
+          if (px < fgMinX) fgMinX = px;
+          if (px > fgMaxX) fgMaxX = px;
+          if (py < fgMinY) fgMinY = py;
+          if (py > fgMaxY) fgMaxY = py;
+          colHits[px]++;
+        }
+      }
+    }
+
+    // 4. 推算真实字色、字号、中心坐标、字形家族与质感参数
+    let detectedColor = '#ffffff';
+    let glyphW = rw * 0.8;
+    let glyphH = rh * 0.72;
+    let cx = x0 + rw / 2;
+    let cy = y0 + rh / 2;
+    let detectedFont = 'din';
+    let detectedWeight = 500;
+    let detectedStretch = 100;
+
+    if (fgN > 10) {
+      fgR /= fgN; fgG /= fgN; fgB /= fgN;
+      detectedColor = rgbToHex(fgR, fgG, fgB);
+      glyphW = Math.max(8, fgMaxX - fgMinX + 1);
+      glyphH = Math.max(10, fgMaxY - fgMinY + 1);
+      cx = x0 + (fgMinX + fgMaxX) / 2;
+      cy = y0 + (fgMinY + fgMaxY) / 2;
+
+      // 统计独立数字连通列块数，估算单字宽高比与填充密度
+      let segs = 0;
+      let inSeg = false;
+      for (let px = fgMinX; px <= fgMaxX; px++) {
+        const hasPx = colHits[px] > 0;
+        if (hasPx && !inSeg) { segs++; inSeg = true; }
+        else if (!hasPx) inSeg = false;
+      }
+      const charCount = Math.max(1, segs);
+      const avgCharRatio = (glyphW / charCount) / Math.max(1, glyphH);
+      const fillDensity = fgN / Math.max(1, glyphW * glyphH);
+
+      if (avgCharRatio < 0.54) {
+        detectedFont = 'din';
+        detectedWeight = fillDensity > 0.36 ? 600 : 500;
+        detectedStretch = Math.round(Math.max(76, Math.min(112, (avgCharRatio / 0.45) * 100)));
+      } else if (fillDensity > 0.44) {
+        detectedFont = 'bold';
+        detectedWeight = 800;
+      } else if (avgCharRatio > 0.74) {
+        detectedFont = 'mono';
+        detectedWeight = 600;
+      } else {
+        detectedFont = 'sans';
+        detectedWeight = fillDensity > 0.34 ? 700 : 500;
+      }
+    }
+
+    const fgLuma = fgN > 10 ? (0.299 * fgR + 0.587 * fgG + 0.114 * fgB) : 255;
+    const needShadow = fgLuma > 180 && bgLuma > 85 ? 0.52 : (fgLuma > 180 ? 0.28 : 0);
+
+    // 5. 自动擦除框内原数字（不入历史栈，等用户点「确认写入」统一入栈）
+    const pad = 26;
+    const ix0 = Math.max(0, x0 - pad);
+    const iy0 = Math.max(0, y0 - pad);
+    const ix1 = Math.min(W, x1 + pad);
+    const iy1 = Math.min(H, y1 + pad);
+    const irw = ix1 - ix0;
+    const irh = iy1 - iy0;
+    const mCtx = studio.maskCanvas.getContext('2d');
+    mCtx.clearRect(0, 0, W, H);
+    mCtx.fillStyle = '#ef4444';
+    mCtx.fillRect(x0, y0, rw, rh);
+    const roiMask = mCtx.getImageData(ix0, iy0, irw, irh).data;
+    runSmartInpaint(ix0, iy0, irw, irh, roiMask);
+    mCtx.clearRect(0, 0, W, H);
+
+    // 6. 写入自动检测到的参数并打开精调栏
+    const ne = studio.numEdit;
+    ne.active = true;
+    ne.x = cx;
+    ne.y = cy;
+    ne.fontId = detectedFont;
+    ne.fontSize = Math.max(14, Math.min(260, Math.round(glyphH / 0.72)));
+    ne.weight = detectedWeight;
+    ne.stretchX = detectedStretch;
+    ne.letterSpacing = 0;
+    ne.rotateDeg = 0;
+    ne.color = detectedColor;
+    ne.alpha = 0.96;
+    ne.blur = 0.3;
+    ne.shadow = needShadow;
+    ne.grain = Math.min(60, Math.max(6, Math.round(bgNoiseStd * 1.4)));
+
+    syncNumEditPanelUI();
+    renderDisplay();
+    const fMeta = NUM_FONTS.find((f) => f.id === ne.fontId);
+    showToast(`🔍 已自动识别：${fMeta ? fMeta.name : ne.fontId} · ${ne.fontSize}px · ${ne.color}，直接改字或拖位置`, 3200);
+  }
+
+  function syncNumEditPanelUI() {
+    const panel = $('numEditPanel');
+    const mainBar = $('eraserMainControls');
+    const ne = studio.numEdit;
+    if (panel) panel.style.display = ne.active ? 'flex' : 'none';
+    if (mainBar) mainBar.style.display = ne.active ? 'none' : 'flex';
+    if (!ne.active) return;
+
+    if ($('inpNumEditText')) $('inpNumEditText').value = ne.text;
+    if ($('inpNumEditColor')) $('inpNumEditColor').value = ne.color;
+    if ($('rngNumSize')) $('rngNumSize').value = ne.fontSize;
+    if ($('lblNumSize')) $('lblNumSize').textContent = `${ne.fontSize}px`;
+    if ($('rngNumStretch')) $('rngNumStretch').value = ne.stretchX;
+    if ($('lblNumStretch')) $('lblNumStretch').textContent = `${ne.stretchX}%`;
+    if ($('rngNumSpacing')) $('rngNumSpacing').value = ne.letterSpacing;
+    if ($('lblNumSpacing')) $('lblNumSpacing').textContent = `${ne.letterSpacing}px`;
+    if ($('rngNumRotate')) $('rngNumRotate').value = ne.rotateDeg;
+    if ($('lblNumRotate')) $('lblNumRotate').textContent = `${ne.rotateDeg}°`;
+    if ($('rngNumBlur')) $('rngNumBlur').value = Math.round(ne.blur * 10);
+    if ($('lblNumBlur')) $('lblNumBlur').textContent = `${ne.blur.toFixed(1)}`;
+    if ($('rngNumGrain')) $('rngNumGrain').value = ne.grain;
+    if ($('lblNumGrain')) $('lblNumGrain').textContent = `${ne.grain}`;
+    if ($('rngNumAlpha')) $('rngNumAlpha').value = Math.round(ne.alpha * 100);
+    if ($('lblNumAlpha')) $('lblNumAlpha').textContent = `${Math.round(ne.alpha * 100)}%`;
+    if ($('selNumWeight')) $('selNumWeight').value = String(ne.weight);
+
+    document.querySelectorAll('.num-font-chip').forEach((b) => {
+      b.classList.toggle('active', b.dataset.numFont === ne.fontId);
+    });
+  }
+
+  function commitNumberEdit() {
+    if (!studio.numEdit.active || !studio.workCanvas) return;
+    const wCtx = studio.workCanvas.getContext('2d');
+    drawNumberOverlay(wCtx, studio.numEdit, false);
+    studio.numEdit.active = false;
+    studio.numEdit.backupSnap = null;
+    pushHistory();
+    syncNumEditPanelUI();
+    renderDisplay();
+    showToast('✅ 新数字已融合写入照片（可继续框选下一处或直接保存）', 2400);
+  }
+
+  function cancelNumberEdit() {
+    if (!studio.numEdit.active || !studio.workCanvas) return;
+    if (studio.numEdit.backupSnap) {
+      studio.workCanvas.getContext('2d').putImageData(studio.numEdit.backupSnap, 0, 0);
+    }
+    studio.numEdit.active = false;
+    studio.numEdit.backupSnap = null;
+    syncNumEditPanelUI();
+    renderDisplay();
+  }
+
   // ---------- 触摸手势（单指涂抹/框选/克隆 + 双指缩放/平移） ----------
   const pointers = new Map();
   let painting = false;
@@ -458,7 +901,15 @@
       }
 
       const pt = clientToImagePt(e.clientX, e.clientY);
-      if (studio.tool === 'rect') {
+
+      // 若正在精调「改数字」：单指直接拖动新数字做 1px 精准对齐！
+      if (studio.numEdit.active) {
+        painting = true;
+        lastImgPt = pt;
+        return;
+      }
+
+      if (studio.tool === 'rect' || studio.tool === 'numedit') {
         painting = true;
         studio.rectStart = { x: pt.x, y: pt.y };
         studio.rectCur = { x: pt.x, y: pt.y };
@@ -511,7 +962,17 @@
       if (!painting) return;
       const pt = clientToImagePt(e.clientX, e.clientY);
 
-      if (studio.tool === 'rect') {
+      if (studio.numEdit.active) {
+        if (lastImgPt) {
+          studio.numEdit.x += pt.x - lastImgPt.x;
+          studio.numEdit.y += pt.y - lastImgPt.y;
+          renderDisplay();
+        }
+        lastImgPt = pt;
+        return;
+      }
+
+      if (studio.tool === 'rect' || studio.tool === 'numedit') {
         studio.rectCur = { x: pt.x, y: pt.y };
         renderDisplay();
         return;
@@ -554,7 +1015,12 @@
       painting = false;
       lastImgPt = null;
 
-      if (studio.tool === 'rect' && studio.rectStart && studio.rectCur) {
+      if (studio.numEdit.active) {
+        renderDisplay();
+        return;
+      }
+
+      if ((studio.tool === 'rect' || studio.tool === 'numedit') && studio.rectStart && studio.rectCur) {
         const x = Math.min(studio.rectStart.x, studio.rectCur.x);
         const y = Math.min(studio.rectStart.y, studio.rectCur.y);
         const w = Math.abs(studio.rectCur.x - studio.rectStart.x);
@@ -562,10 +1028,14 @@
         studio.rectStart = null;
         studio.rectCur = null;
         if (w > 6 && h > 6) {
-          const mCtx = studio.maskCanvas.getContext('2d');
-          mCtx.fillStyle = '#ef4444';
-          mCtx.fillRect(x, y, w, h);
-          applyMaskRemoval();
+          if (studio.tool === 'numedit') {
+            startSmartNumberEdit(x, y, w, h);
+          } else {
+            const mCtx = studio.maskCanvas.getContext('2d');
+            mCtx.fillStyle = '#ef4444';
+            mCtx.fillRect(x, y, w, h);
+            applyMaskRemoval();
+          }
         } else {
           renderDisplay();
         }
@@ -645,6 +1115,7 @@
   }
 
   function close() {
+    if (studio.numEdit.active) cancelNumberEdit();
     const modal = $('eraserModal');
     if (modal) modal.classList.remove('show');
     studio.open = false;
@@ -655,6 +1126,7 @@
   }
 
   function setTool(t) {
+    if (studio.numEdit.active) cancelNumberEdit();
     studio.tool = t;
     if (t === 'clone') studio.cloneSource = null;
     document.querySelectorAll('[data-eraser-tool]').forEach((b) => {
@@ -664,6 +1136,7 @@
     if (tipEl) {
       if (t === 'brush') tipEl.textContent = '🖌️ 手指涂抹旧水印松手自动消除 · 双指可放大精修';
       else if (t === 'rect') tipEl.textContent = '⬜ 手指一拉框住整个角落水印，松手整块智能抹平';
+      else if (t === 'numedit') tipEl.textContent = '🔢 框住要改的数字：自动吸色测字号配字体，原位无痕替换';
       else tipEl.textContent = '🎯 先点一下旁边干净区域定取样点，再涂抹水印无痕覆盖';
     }
     const btnRepick = $('btnCloneRepick');
@@ -776,6 +1249,99 @@
         nextImg.src = dataUrl;
       };
     }
+
+    // 渲染 7 套数字字体样本选择条并绑定「改数字」精调面板事件
+    const fontBar = $('numFontBar');
+    if (fontBar) {
+      fontBar.innerHTML = '';
+      NUM_FONTS.forEach((f) => {
+        const chip = document.createElement('button');
+        chip.className = 'num-font-chip';
+        chip.dataset.numFont = f.id;
+        chip.innerHTML = `<span class="num-font-sample" style="font-family:${f.family.replace(/"/g, "'")};">18:30</span><span class="num-font-name">${f.name}</span>`;
+        chip.onclick = () => {
+          studio.numEdit.fontId = f.id;
+          syncNumEditPanelUI();
+          renderDisplay();
+        };
+        fontBar.appendChild(chip);
+      });
+    }
+
+    if ($('inpNumEditText')) {
+      $('inpNumEditText').oninput = (e) => { studio.numEdit.text = e.target.value; renderDisplay(); };
+    }
+    if ($('inpNumEditColor')) {
+      $('inpNumEditColor').oninput = (e) => { studio.numEdit.color = e.target.value; renderDisplay(); };
+    }
+    if ($('selNumWeight')) {
+      $('selNumWeight').onchange = (e) => { studio.numEdit.weight = parseInt(e.target.value, 10); renderDisplay(); };
+    }
+    if ($('btnNumSizeDec')) {
+      $('btnNumSizeDec').onclick = () => {
+        studio.numEdit.fontSize = Math.max(12, studio.numEdit.fontSize - 1);
+        syncNumEditPanelUI();
+        renderDisplay();
+      };
+    }
+    if ($('btnNumSizeInc')) {
+      $('btnNumSizeInc').onclick = () => {
+        studio.numEdit.fontSize = Math.min(260, studio.numEdit.fontSize + 1);
+        syncNumEditPanelUI();
+        renderDisplay();
+      };
+    }
+    if ($('rngNumSize')) {
+      $('rngNumSize').oninput = (e) => {
+        studio.numEdit.fontSize = parseInt(e.target.value, 10);
+        if ($('lblNumSize')) $('lblNumSize').textContent = `${studio.numEdit.fontSize}px`;
+        renderDisplay();
+      };
+    }
+    if ($('rngNumStretch')) {
+      $('rngNumStretch').oninput = (e) => {
+        studio.numEdit.stretchX = parseInt(e.target.value, 10);
+        if ($('lblNumStretch')) $('lblNumStretch').textContent = `${studio.numEdit.stretchX}%`;
+        renderDisplay();
+      };
+    }
+    if ($('rngNumSpacing')) {
+      $('rngNumSpacing').oninput = (e) => {
+        studio.numEdit.letterSpacing = parseInt(e.target.value, 10);
+        if ($('lblNumSpacing')) $('lblNumSpacing').textContent = `${studio.numEdit.letterSpacing}px`;
+        renderDisplay();
+      };
+    }
+    if ($('rngNumRotate')) {
+      $('rngNumRotate').oninput = (e) => {
+        studio.numEdit.rotateDeg = parseFloat(e.target.value);
+        if ($('lblNumRotate')) $('lblNumRotate').textContent = `${studio.numEdit.rotateDeg}°`;
+        renderDisplay();
+      };
+    }
+    if ($('rngNumBlur')) {
+      $('rngNumBlur').oninput = (e) => {
+        studio.numEdit.blur = parseInt(e.target.value, 10) / 10;
+        if ($('lblNumBlur')) $('lblNumBlur').textContent = `${studio.numEdit.blur.toFixed(1)}`;
+        renderDisplay();
+      };
+    }
+    if ($('rngNumGrain')) {
+      $('rngNumGrain').oninput = (e) => {
+        studio.numEdit.grain = parseInt(e.target.value, 10);
+        if ($('lblNumGrain')) $('lblNumGrain').textContent = `${studio.numEdit.grain}`;
+        renderDisplay();
+      };
+    }
+    if ($('rngNumAlpha')) {
+      $('rngNumAlpha').oninput = (e) => {
+        studio.numEdit.alpha = parseInt(e.target.value, 10) / 100;
+        if ($('lblNumAlpha')) $('lblNumAlpha').textContent = `${e.target.value}%`;
+        renderDisplay();
+      };
+    }
+    if ($('btnNumEditCancel')) $('btnNumEditCancel').onclick = cancelNumberEdit;
+    if ($('btnNumEditCommit')) $('btnNumEditCommit').onclick = commitNumberEdit;
 
     global.addEventListener('resize', () => {
       if (studio.open) fitViewToStage();
