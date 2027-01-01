@@ -294,11 +294,15 @@
     }
   }
 
+  let wmTapPointerId = null;
+  let wmTapStartMs = 0;
+
   mainCanvas.addEventListener('pointerdown', (e) => {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointers.size >= 2) {
       draggingWm = false;
+      wmTapPointerId = null;
       const pts = Array.from(activePointers.values());
       pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
       pinchStartZoom = state.zoomLevel || 1.0;
@@ -308,12 +312,15 @@
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
     if (!isHitWatermark(pt.cx, pt.cy)) {
       draggingWm = false;
+      wmTapPointerId = null;
       showFocusRingAndTrigger(e.clientX, e.clientY);
       return;
     }
 
     draggingWm = true;
     dragMoved = false;
+    wmTapPointerId = e.pointerId;
+    wmTapStartMs = Date.now();
     dragStartClientX = e.clientX;
     dragStartClientY = e.clientY;
     dragStartCanvasX = pt.cx;
@@ -335,7 +342,7 @@
     }
 
     if (!draggingWm) return;
-    if (!dragMoved && Math.hypot(e.clientX - dragStartClientX, e.clientY - dragStartClientY) < 6) return;
+    if (!dragMoved && Math.hypot(e.clientX - dragStartClientX, e.clientY - dragStartClientY) < 9) return;
     dragMoved = true;
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
     const dx = (pt.cx - dragStartCanvasX) / pt.cw;
@@ -345,9 +352,22 @@
   });
 
   function endPointer(e) {
+    const isWmQuickTap =
+      e.type === 'pointerup' &&
+      draggingWm &&
+      !dragMoved &&
+      e.pointerId === wmTapPointerId &&
+      Date.now() - wmTapStartMs < 550;
+
     activePointers.delete(e.pointerId);
     if (activePointers.size < 2) pinchStartDist = 0;
     draggingWm = false;
+    wmTapPointerId = null;
+
+    // 单击取景器里的水印本体 → 自动进入水印编辑页面（拖动则只移动位置不弹窗）
+    if (isWmQuickTap) {
+      openWmDrawer('paneContent');
+    }
   }
   global.addEventListener('pointerup', endPointer);
   global.addEventListener('pointercancel', endPointer);
@@ -659,7 +679,10 @@
     };
   }
 
-  // ---------- 模板可视化预览图卡片与表单绑定 ----------
+  // ---------- 35 套模板可视化预览图卡片 + 搜索与分类筛选 ----------
+  let activeTplCat = 'all';
+  let tplSearchQuery = '';
+
   function refreshTemplatePreviews() {
     if (!YinjiApp.watermark || !YinjiApp.watermark.renderTemplatePreviewCanvas) return;
     document.querySelectorAll('.tpl-preview-canvas[data-tpl]').forEach((cv) => {
@@ -667,31 +690,75 @@
     });
   }
 
+  function buildTemplateCategories() {
+    const bar = $('tplCatBar');
+    if (!bar || !YinjiApp.config.TEMPLATE_CATEGORIES) return;
+    bar.innerHTML = '';
+    YinjiApp.config.TEMPLATE_CATEGORIES.forEach((cat) => {
+      const chip = document.createElement('button');
+      chip.className = 'tpl-cat-chip' + (activeTplCat === cat.id ? ' active' : '');
+      chip.textContent = cat.name;
+      chip.onclick = () => {
+        activeTplCat = cat.id;
+        buildTemplateCategories();
+        buildTemplateCards();
+      };
+      bar.appendChild(chip);
+    });
+  }
+
   function buildTemplateCards() {
     const grid = $('tplGrid');
     grid.innerHTML = '';
-    TEMPLATES.forEach((t) => {
+    const q = (tplSearchQuery || '').trim().toLowerCase();
+    const list = TEMPLATES.filter((t) => {
+      if (activeTplCat !== 'all' && t.cat !== activeTplCat) return false;
+      if (q && !`${t.name} ${t.tag || ''} ${t.desc || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (!list.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:24px 0;font-size:13px;">未找到匹配的水印模板，换个关键词试试</div>';
+      return;
+    }
+
+    list.forEach((t) => {
       const btn = document.createElement('button');
       btn.className = 'tpl-item' + (state.template === t.id ? ' active' : '');
       btn.innerHTML = `
         <div class="tpl-preview-box">
           <canvas class="tpl-preview-canvas" data-tpl="${t.id}"></canvas>
-          <span class="tpl-active-check">✓ 使用中</span>
+          ${t.featured ? '<span class="tpl-featured-tag">精选模板</span>' : ''}
+          <div class="tpl-edit-overlay">
+            <span class="tpl-edit-pill" data-edit-tpl="${t.id}">✎ 编辑</span>
+          </div>
         </div>
         <div class="tpl-title">
           <span class="tpl-name">${t.name}</span>
-          <span class="badge-pro">${t.tag}</span>
         </div>`;
-      btn.onclick = () => {
+      btn.onclick = (ev) => {
+        const isEditClick = ev.target && ev.target.closest && ev.target.closest('[data-edit-tpl]');
+        if (isEditClick || state.template === t.id) {
+          openWmDrawer('paneContent');
+          return;
+        }
         state.template = t.id;
         document.querySelectorAll('.tpl-item').forEach((el) => el.classList.remove('active'));
         btn.classList.add('active');
-        showToast(`已切换水印：${t.name}`, 1500);
+        showToast(`已切换：${t.name}（再点进入编辑）`, 1600);
       };
       grid.appendChild(btn);
     });
     refreshTemplatePreviews();
   }
+
+  if ($('inpSearchTpl')) {
+    $('inpSearchTpl').oninput = (e) => {
+      tplSearchQuery = e.target.value || '';
+      buildTemplateCards();
+    };
+  }
+  buildTemplateCategories();
   buildTemplateCards();
 
   $('selTimeSep').onchange = (e) => { state.timeSep = e.target.value; refreshTemplatePreviews(); };
@@ -703,6 +770,13 @@
   $('inpCoord').oninput = (e) => { state.coord = e.target.value; };
   $('inpRows').oninput = (e) => { state.rowsText = e.target.value; };
   $('inpNote').oninput = (e) => { state.note = e.target.value; };
+  if ($('inpPlateNo')) $('inpPlateNo').oninput = (e) => { state.plateNo = e.target.value; };
+  if ($('inpCountVal')) $('inpCountVal').oninput = (e) => { state.countVal = e.target.value; };
+  if ($('inpRebarCount')) $('inpRebarCount').oninput = (e) => { state.rebarCount = e.target.value; };
+  if ($('inpContactPhone')) $('inpContactPhone').oninput = (e) => { state.contactPhone = e.target.value; };
+  if ($('inpBabyName')) $('inpBabyName').oninput = (e) => { state.babyName = e.target.value; };
+  if ($('inpBabyDays')) $('inpBabyDays').oninput = (e) => { state.babyDays = e.target.value; };
+  if ($('inpBabyZodiac')) $('inpBabyZodiac').oninput = (e) => { state.babyZodiac = e.target.value; };
   $('inpAccent').oninput = (e) => { state.accent = e.target.value; };
   $('inpBadgeBrand').oninput = (e) => { state.badgeBrand = e.target.value; };
   $('inpAntiCode').oninput = (e) => { state.antiCode = e.target.value; };

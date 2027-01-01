@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon.svg" />
   <title>印记水印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010116" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010117" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -413,6 +413,13 @@
       </div>
 
       <div class="pane active" id="paneTpl">
+        <div class="tpl-filter-bar">
+          <div class="tpl-search-wrap">
+            <span class="tpl-search-icon">🔍</span>
+            <input class="tpl-search-inp" id="inpSearchTpl" placeholder="搜水印（如：考勤/工程/车牌/宝宝）" />
+          </div>
+          <div class="tpl-cat-scroll" id="tplCatBar"></div>
+        </div>
         <div class="tpl-grid" id="tplGrid"></div>
         <div class="field-row">
           <div class="field">
@@ -469,8 +476,41 @@
 备注说明:现场实拍留档</textarea>
         </div>
         <div class="field">
-          <label>画面附加文字标注（留空不显示）</label>
+          <label>画面附加文字标注 / 高亮备注（留空不显示）</label>
           <input class="inp" id="inpNote" placeholder="例如：已整改完成 / 核对无误" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>车牌号（车牌水印）</label>
+            <input class="inp" id="inpPlateNo" value="鲁B·88888" />
+          </div>
+          <div class="field">
+            <label>识别人数（人数水印）</label>
+            <input class="inp" id="inpCountVal" value="15" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>钢筋支数（数钢筋）</label>
+            <input class="inp" id="inpRebarCount" value="100" />
+          </div>
+          <div class="field">
+            <label>联系方式（品牌水印）</label>
+            <input class="inp" id="inpContactPhone" value="186****8888" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>宝宝月龄/昵称</label>
+            <input class="inp" id="inpBabyName" value="宝贝 · 3个月" />
+          </div>
+          <div class="field">
+            <label>出生天数 / 星座</label>
+            <div style="display:flex;gap:6px;">
+              <input class="inp" id="inpBabyDays" value="100" style="width:42%;" placeholder="天数" />
+              <input class="inp" id="inpBabyZodiac" value="摩羯宝宝" style="width:58%;" placeholder="星座" />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -651,16 +691,17 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010116"></script>
-  <script src="./js/state.js?v=2027010116"></script>
-  <script src="./js/time-engine.js?v=2027010116"></script>
-  <script src="./js/settings.js?v=2027010116"></script>
-  <script src="./js/watermark.js?v=2027010116"></script>
-  <script src="./js/native-bridge.js?v=2027010116"></script>
-  <script src="./js/mp4-muxer.js?v=2027010116"></script>
-  <script src="./js/mp4-recorder.js?v=2027010116"></script>
-  <script src="./js/media.js?v=2027010116"></script>
-  <script src="./js/updater.js?v=2027010116"></script>
-  <script src="./js/app.js?v=2027010116"></script>
+  <script src="./js/config.js?v=2027010117"></script>
+  <script src="./js/state.js?v=2027010117"></script>
+  <script src="./js/time-engine.js?v=2027010117"></script>
+  <script src="./js/settings.js?v=2027010117"></script>
+  <script src="./js/watermark-pack.js?v=2027010117"></script>
+  <script src="./js/watermark.js?v=2027010117"></script>
+  <script src="./js/native-bridge.js?v=2027010117"></script>
+  <script src="./js/mp4-muxer.js?v=2027010117"></script>
+  <script src="./js/mp4-recorder.js?v=2027010117"></script>
+  <script src="./js/media.js?v=2027010117"></script>
+  <script src="./js/updater.js?v=2027010117"></script>
+  <script src="./js/app.js?v=2027010117"></script>
 </body>
 </html>

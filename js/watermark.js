@@ -117,6 +117,10 @@
   }
 
   function measureTemplate(c, u, p) {
+    if (YinjiApp.watermarkPack) {
+      const packed = YinjiApp.watermarkPack.measurePackTemplate(state.template, c, u, p);
+      if (packed) return packed;
+    }
     if (state.template === 'classic' || state.template === 'minimal') {
       const tm = measureClassicTime(c, u, p);
       const secBoxW = state.secStyle === 'box' || state.secStyle === 'border' || state.secStyle === 'solid' ? 30 * u : 0;
@@ -137,16 +141,9 @@
         secBoxW
       };
     }
-    if (state.template === 'attendance') {
-      return { w: 432 * u, h: 164 * u };
-    }
-    if (state.template === 'engineering' || state.template === 'logistics') {
+    if (state.template === 'logistics') {
       const rows = parseRows();
       return { w: 444 * u, h: (112 + rows.length * 31) * u, rows };
-    }
-    if (state.template === 'duty') {
-      const rows = parseRows().slice(0, 3);
-      return { w: 444 * u, h: (146 + rows.length * 28) * u, rows };
     }
     if (state.template === 'survey') {
       return { w: 468 * u, h: 176 * u };
@@ -154,7 +151,10 @@
     return { w: 420 * u, h: 130 * u };
   }
 
-  function renderTemplateBody(c, u, p, b) {
+  function renderTemplateBody(c, u, p, b, dateObj) {
+    if (YinjiApp.watermarkPack && YinjiApp.watermarkPack.renderPackTemplate(state.template, c, u, p, b, dateObj)) {
+      return;
+    }
     if (state.template === 'classic' || state.template === 'minimal') {
       const ox = state.highContrastBg ? 12 * u : 0;
       const oy = state.highContrastBg ? 8 * u : 0;
@@ -556,15 +556,15 @@
       // 手机逆时针横握（顶部朝左）：以横向画面视角看，左下角位于竖屏右下沿，向上排布
       c.translate(W - padX - block.h, H - padY);
       c.rotate(-Math.PI / 2);
-      renderTemplateBody(c, u, p, block);
+      renderTemplateBody(c, u, p, block, d);
     } else if (angle === 90) {
       // 手机顺时针横握（顶部朝右）：以横向画面视角看，左下角位于竖屏左上沿，向下排布
       c.translate(padX + block.h, padY);
       c.rotate(Math.PI / 2);
-      renderTemplateBody(c, u, p, block);
+      renderTemplateBody(c, u, p, block, d);
     } else {
       c.translate(bx, by);
-      renderTemplateBody(c, u, p, block);
+      renderTemplateBody(c, u, p, block, d);
     }
     c.restore();
 
@@ -623,57 +623,62 @@
 
   function renderTemplatePreviewCanvas(canvas, tplId) {
     if (!canvas) return;
-    const W = 480;
-    const H = 264;
+    const W = 440;
+    const H = 250;
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
     const c = canvas.getContext('2d');
     c.save();
 
-    // 1. 拟真取景照片柔和渐变底图 + 光学微光斑，让白色字体与半透明卡片清晰可见
-    const theme = PREVIEW_BG_THEMES[tplId] || PREVIEW_BG_THEMES.classic;
+    // 1:1 复刻今日水印相机模板库的经典中性灰蓝实拍底板（白字、黄标、白卡、液晶表皆高度清晰）
     const bg = c.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, theme[0]);
-    bg.addColorStop(1, theme[1]);
+    if (tplId === 'classic' || tplId === 'highlight') {
+      bg.addColorStop(0, '#5a616b');
+      bg.addColorStop(1, '#3f4650');
+    } else {
+      bg.addColorStop(0, '#7c848f');
+      bg.addColorStop(1, '#68707b');
+    }
     c.fillStyle = bg;
     c.fillRect(0, 0, W, H);
 
-    // 柔和环境光晕（模拟真实实拍景深层次）
-    const glow = c.createRadialGradient(W * 0.82, H * 0.18, 6, W * 0.82, H * 0.18, 175);
-    glow.addColorStop(0, theme[2] + '55');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = glow;
-    c.fillRect(0, 0, W, H);
-
-    // 微妙取景器构图线，增强“真实拍照预览”质感
-    c.strokeStyle = 'rgba(255,255,255,0.06)';
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(W / 3, 0); c.lineTo(W / 3, H);
-    c.moveTo((W * 2) / 3, 0); c.lineTo((W * 2) / 3, H);
-    c.moveTo(0, H / 2); c.lineTo(W, H / 2);
-    c.stroke();
+    // 工程水印底栏横幅：按原版示意在上方绘制虚线「图片区」框
+    if (tplId === 'eng_banner') {
+      c.save();
+      c.strokeStyle = 'rgba(255,255,255,0.45)';
+      c.lineWidth = 2;
+      c.setLineDash([8, 6]);
+      c.strokeRect(18, 16, W - 36, 108);
+      c.setLineDash([]);
+      c.fillStyle = 'rgba(255,255,255,0.75)';
+      c.font = `700 22px ${FONT_SANS}`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('图片区', W / 2, 70);
+      c.restore();
+    }
 
     // 2. 用真实水印渲染器按比例居中绘制该模板
     const prevTpl = state.template;
     const prevHighBg = state.highContrastBg;
     try {
       state.template = tplId;
-      // 预览图里保持经典/极简的原生清爽质感
       if (tplId === 'classic' || tplId === 'minimal') state.highContrastBg = prevHighBg;
-      const p = formatDateParts(getActiveDate());
+      const nowDate = getActiveDate();
+      const p = formatDateParts(nowDate);
       const baseBlock = measureTemplate(c, 1.0, p);
-      const padX = 22;
-      const padY = 18;
-      const fitScale = Math.min((W - padX * 2) / Math.max(1, baseBlock.w), (H - padY * 2) / Math.max(1, baseBlock.h), 1.05);
+      const padX = tplId === 'eng_banner' ? 14 : 24;
+      const padY = tplId === 'eng_banner' ? 12 : 20;
+      const availH = tplId === 'eng_banner' ? 110 : (H - padY * 2);
+      const fitScale = Math.min((W - padX * 2) / Math.max(1, baseBlock.w), availH / Math.max(1, baseBlock.h), 1.08);
       const scaledW = baseBlock.w * fitScale;
       const scaledH = baseBlock.h * fitScale;
       const ox = (W - scaledW) / 2;
-      const oy = (H - scaledH) / 2;
+      const oy = tplId === 'eng_banner' ? (H - scaledH - 12) : ((H - scaledH) / 2);
 
       c.translate(ox, oy);
       c.scale(fitScale, fitScale);
-      renderTemplateBody(c, 1.0, p, baseBlock);
+      renderTemplateBody(c, 1.0, p, baseBlock, nowDate);
     } finally {
       state.template = prevTpl;
       state.highContrastBg = prevHighBg;
