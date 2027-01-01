@@ -61,19 +61,15 @@
     }
 
     ctx.save();
-    if (state.zoom2x) {
-      const zx = state.posX * cw;
-      const zy = state.posY * ch;
-      ctx.translate(cw / 2, ch / 2);
-      ctx.scale(2.0, 2.0);
-      ctx.translate(
-        -Math.min(cw * 0.78, Math.max(cw * 0.22, zx)),
-        -Math.min(ch * 0.85, Math.max(ch * 0.15, zy))
-      );
-    }
-
     if (src) {
-      ctx.drawImage(src, 0, 0, cw, ch);
+      const z = state.mode === 'camera' ? Math.max(1, Number(state.zoomLevel || 1)) : 1;
+      if (z > 1.01) {
+        const cropW = sw / z;
+        const cropH = sh / z;
+        ctx.drawImage(src, (sw - cropW) / 2, (sh - cropH) / 2, cropW, cropH, 0, 0, cw, ch);
+      } else {
+        ctx.drawImage(src, 0, 0, cw, ch);
+      }
     } else {
       const g = ctx.createLinearGradient(0, 0, cw, ch);
       g.addColorStop(0, '#1f2937');
@@ -117,33 +113,129 @@
     requestAnimationFrame(renderFrame);
   }
 
-  // ---------- 画布拖拽水印 ----------
-  let dragging = false;
-  function pointerPos(e) {
+  // ---------- 精准命中水印才可拖拽（空白处滑动绝不移动水印）+ 双指捏合缩放 ----------
+  let draggingWm = false;
+  let dragMoved = false;
+  let dragStartClientX = 0;
+  let dragStartClientY = 0;
+  let dragStartCanvasX = 0;
+  let dragStartCanvasY = 0;
+  let dragOrigPosX = 0.04;
+  let dragOrigPosY = 0.96;
+
+  // 将屏幕触摸坐标精准映射到 mainCanvas 内部坐标（兼容 object-fit: cover 与 contain）
+  function clientToCanvasPoint(clientX, clientY) {
     const rect = mainCanvas.getBoundingClientRect();
-    const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
-    const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
-    return {
-      nx: Math.max(0.02, Math.min(0.98, cx / rect.width)),
-      ny: Math.max(0.02, Math.min(0.98, cy / rect.height))
-    };
+    const cw = mainCanvas.width || 720;
+    const ch = mainCanvas.height || 1280;
+    const isContain = mainCanvas.classList.contains('contain-mode');
+    const scale = isContain
+      ? Math.min(rect.width / cw, rect.height / ch)
+      : Math.max(rect.width / cw, rect.height / ch);
+    const drawnW = cw * scale;
+    const drawnH = ch * scale;
+    const offsetX = (rect.width - drawnW) / 2;
+    const offsetY = (rect.height - drawnH) / 2;
+    const cx = (clientX - rect.left - offsetX) / scale;
+    const cy = (clientY - rect.top - offsetY) / scale;
+    return { cx, cy, cw, ch };
   }
+
+  function isHitWatermark(cx, cy) {
+    const box = state.lastWmBox;
+    if (!box) return false;
+    const pad = 20; // 适度放大命中边缘方便单指抓起，但绝不影响画布其他区域
+    return (
+      cx >= box.x - pad &&
+      cx <= box.x + box.w + pad &&
+      cy >= box.y - pad &&
+      cy <= box.y + box.h + pad
+    );
+  }
+
+  // 双指捏合缩放追踪
+  const activePointers = new Map();
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1.0;
+
+  let zoomPillTimer = null;
+  function setZoomLevel(nextZoom, showHud = true) {
+    const clamped = Math.max(1.0, Math.min(5.0, Math.round(nextZoom * 20) / 20));
+    state.zoomLevel = clamped;
+    syncZoomUI();
+
+    if (showHud) {
+      const pill = $('zoomHudPill');
+      if (pill) {
+        pill.textContent = `${clamped.toFixed(1)}x`;
+        pill.classList.add('show');
+        clearTimeout(zoomPillTimer);
+        zoomPillTimer = setTimeout(() => pill.classList.remove('show'), 900);
+      }
+    }
+  }
+
   mainCanvas.addEventListener('pointerdown', (e) => {
-    if (state.zoom2x) return;
-    dragging = true;
-    const { nx, ny } = pointerPos(e);
-    state.posX = nx;
-    state.posY = ny;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // 双指进入捏合缩放，立刻取消任何水印拖拽
+    if (activePointers.size >= 2) {
+      draggingWm = false;
+      const pts = Array.from(activePointers.values());
+      pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      pinchStartZoom = state.zoomLevel || 1.0;
+      return;
+    }
+
+    const pt = clientToCanvasPoint(e.clientX, e.clientY);
+    if (!isHitWatermark(pt.cx, pt.cy)) {
+      draggingWm = false;
+      return;
+    }
+
+    draggingWm = true;
+    dragMoved = false;
+    dragStartClientX = e.clientX;
+    dragStartClientY = e.clientY;
+    dragStartCanvasX = pt.cx;
+    dragStartCanvasY = pt.cy;
+    dragOrigPosX = state.posX;
+    dragOrigPosY = state.posY;
   });
+
   global.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const { nx, ny } = pointerPos(e);
-    state.posX = nx;
-    state.posY = ny;
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointers.size >= 2 && state.mode === 'camera') {
+      const pts = Array.from(activePointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchStartDist > 0) {
+        setZoomLevel(pinchStartZoom * (dist / pinchStartDist), true);
+      }
+      return;
+    }
+
+    if (!draggingWm) return;
+    if (!dragMoved && Math.hypot(e.clientX - dragStartClientX, e.clientY - dragStartClientY) < 6) {
+      return;
+    }
+    dragMoved = true;
+    const pt = clientToCanvasPoint(e.clientX, e.clientY);
+    const dx = (pt.cx - dragStartCanvasX) / pt.cw;
+    const dy = (pt.cy - dragStartCanvasY) / pt.ch;
+    state.posX = Math.max(0.02, Math.min(0.98, dragOrigPosX + dx));
+    state.posY = Math.max(0.04, Math.min(0.98, dragOrigPosY + dy));
   });
-  global.addEventListener('pointerup', () => {
-    dragging = false;
-  });
+
+  function endPointer(e) {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinchStartDist = 0;
+    draggingWm = false;
+  }
+  global.addEventListener('pointerup', endPointer);
+  global.addEventListener('pointercancel', endPointer);
 
   // ---------- 底部四栏导航（照片编辑 | 视频 | 照片 | 拼图汇报） ----------
   function setNav(nav) {
@@ -277,13 +369,62 @@
     showToast(flashOn ? '当前镜头不支持硬件常亮灯' : '已关闭闪光灯');
   };
 
-  // ---------- 右侧悬浮栏：2x / 1x / 广角画幅 / 实时定位 ----------
+  // ---------- 右侧悬浮栏：点击切换 1x/2x + 上下滑动平滑无级缩放（1.0x~5.0x） ----------
   function syncZoomUI() {
-    $('btnZoom2x').classList.toggle('active', state.zoom2x);
-    $('btnZoom1x').classList.toggle('active', !state.zoom2x);
+    const z = Number(state.zoomLevel || 1.0);
+    const isHigh = z >= 1.5;
+    const b2 = $('btnZoom2x');
+    const b1 = $('btnZoom1x');
+    b2.classList.toggle('active', isHigh);
+    b1.classList.toggle('active', !isHigh);
+    b2.textContent = isHigh ? `${z.toFixed(1)}x` : '2';
+    b1.textContent = !isHigh ? (z > 1.04 ? `${z.toFixed(1)}x` : '1x') : '1';
   }
-  $('btnZoom2x').onclick = () => { state.zoom2x = true; syncZoomUI(); };
-  $('btnZoom1x').onclick = () => { state.zoom2x = false; syncZoomUI(); };
+
+  let zoomSlideActive = false;
+  let zoomSlideMoved = false;
+  let zoomSlideStartY = 0;
+  let zoomSlideStartVal = 1.0;
+
+  const zoomZone = $('zoomTouchZone');
+  if (zoomZone) {
+    zoomZone.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      zoomSlideActive = true;
+      zoomSlideMoved = false;
+      zoomSlideStartY = e.clientY;
+      zoomSlideStartVal = Number(state.zoomLevel || 1.0);
+      if (zoomZone.setPointerCapture) {
+        try { zoomZone.setPointerCapture(e.pointerId); } catch {}
+      }
+    });
+    zoomZone.addEventListener('pointermove', (e) => {
+      if (!zoomSlideActive) return;
+      e.stopPropagation();
+      const dy = zoomSlideStartY - e.clientY; // 向上滑 dy > 0 放大，向下滑 dy < 0 缩小
+      if (!zoomSlideMoved && Math.abs(dy) < 6) return;
+      zoomSlideMoved = true;
+      setZoomLevel(zoomSlideStartVal + dy / 55, true);
+    });
+    const endZoomSlide = (e) => {
+      if (!zoomSlideActive) return;
+      e.stopPropagation();
+      zoomSlideActive = false;
+    };
+    zoomZone.addEventListener('pointerup', endZoomSlide);
+    zoomZone.addEventListener('pointercancel', endZoomSlide);
+  }
+
+  $('btnZoom2x').onclick = (e) => {
+    e.stopPropagation();
+    if (zoomSlideMoved) { zoomSlideMoved = false; return; }
+    setZoomLevel(2.0, true);
+  };
+  $('btnZoom1x').onclick = (e) => {
+    e.stopPropagation();
+    if (zoomSlideMoved) { zoomSlideMoved = false; return; }
+    setZoomLevel(1.0, true);
+  };
 
   $('btnCamRatio').onclick = () => {
     const order = [

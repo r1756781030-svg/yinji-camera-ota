@@ -212,7 +212,14 @@
     off.width = w;
     off.height = h;
     const octx = off.getContext('2d');
-    octx.drawImage(camVideo, 0, 0, w, h);
+    const z = Math.max(1, Number(state.zoomLevel || 1));
+    if (z > 1.01) {
+      const cropW = w / z;
+      const cropH = h / z;
+      octx.drawImage(camVideo, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, w, h);
+    } else {
+      octx.drawImage(camVideo, 0, 0, w, h);
+    }
 
     if ($('chkKeepOrig').checked) {
       off.toBlob(

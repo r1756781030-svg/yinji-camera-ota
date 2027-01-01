@@ -144,6 +144,19 @@ button:active { opacity: 0.82; transform: scale(0.96); }
   position: absolute; right: 12px; bottom: 266px; z-index: 18;
   display: flex; flex-direction: column; align-items: center; gap: 9px;
 }
+.zoom-touch-zone {
+  display: flex; flex-direction: column; align-items: center; gap: 9px;
+  padding: 6px 4px; border-radius: 99px; touch-action: none;
+}
+.zoom-hud-pill {
+  position: absolute; top: 54px; left: 50%; transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.62); color: var(--amber);
+  border: 1px solid rgba(246, 193, 66, 0.45);
+  padding: 4px 12px; border-radius: 99px; font-size: 13px; font-weight: 800;
+  font-variant-numeric: tabular-nums; z-index: 22;
+  opacity: 0; pointer-events: none; transition: opacity 0.18s;
+}
+.zoom-hud-pill.show { opacity: 1; }
 .rail-circle {
   width: 34px; height: 34px; border-radius: 50%;
   background: rgba(0, 0, 0, 0.42); color: rgba(255, 255, 255, 0.92);

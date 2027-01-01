@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon.svg" />
   <title>印记水印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010105" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010106" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -61,17 +61,20 @@
     <main class="stage-viewport" id="canvasShell">
       <canvas id="mainCanvas"></canvas>
 
-      <!-- 顶部悬浮：录像红点计时 / 视频模式快捷导入本地视频 -->
+      <!-- 顶部悬浮：录像红点计时 / 变焦倍数提示 / 导入视频入口 -->
       <div class="stage-float-top">
         <div class="rec-badge" id="recBadge"><span class="rec-dot"></span><span id="recTimer">REC 00:00</span></div>
         <button class="float-chip" id="btnImportLocalVideo" style="display:inline-flex;">📂 导入视频加水印</button>
         <button class="float-chip" id="btnBackToLive" style="display:none;">📹 返回实拍取景</button>
       </div>
+      <div class="zoom-hud-pill" id="zoomHudPill">1.0x</div>
 
-      <!-- 右侧悬浮：2x / 1x / 广角画幅 + 实时定位圆标 -->
+      <!-- 右侧悬浮：上下滑无级变焦 (2 / 1x) + 广角画幅 + 实时定位圆标 -->
       <aside class="right-rail" id="rightRail">
-        <button class="rail-circle" id="btnZoom2x">2</button>
-        <button class="rail-circle active" id="btnZoom1x">1x</button>
+        <div class="zoom-touch-zone" id="zoomTouchZone" title="上下滑动平滑缩放倍数">
+          <button class="rail-circle" id="btnZoom2x">2</button>
+          <button class="rail-circle active" id="btnZoom1x">1x</button>
+        </div>
         <button class="rail-circle" id="btnCamRatio">广角</button>
         <button class="rail-locate" id="btnQuickLocate" aria-label="一键实时定位" title="一键更新当前位置">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -343,7 +346,7 @@
       <div class="update-card">
         <div class="update-card-head">
           <span>🚀 云端实时热更新</span>
-          <span id="lblCurrentVersion" style="color:#93c5fd;font-size:12px;">v1.4.0</span>
+          <span id="lblCurrentVersion" style="color:#93c5fd;font-size:12px;">v1.4.1</span>
         </div>
         <div style="font-size:11px;color:#86efac;font-weight:600;" id="lblRuntimeEnv">运行环境检测中...</div>
         <div class="update-meta" id="lblUpdateStatus">正在初始化热更新检测...</div>
@@ -503,13 +506,13 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010105"></script>
-  <script src="./js/state.js?v=2027010105"></script>
-  <script src="./js/time-engine.js?v=2027010105"></script>
-  <script src="./js/watermark.js?v=2027010105"></script>
-  <script src="./js/native-bridge.js?v=2027010105"></script>
-  <script src="./js/media.js?v=2027010105"></script>
-  <script src="./js/updater.js?v=2027010105"></script>
-  <script src="./js/app.js?v=2027010105"></script>
+  <script src="./js/config.js?v=2027010106"></script>
+  <script src="./js/state.js?v=2027010106"></script>
+  <script src="./js/time-engine.js?v=2027010106"></script>
+  <script src="./js/watermark.js?v=2027010106"></script>
+  <script src="./js/native-bridge.js?v=2027010106"></script>
+  <script src="./js/media.js?v=2027010106"></script>
+  <script src="./js/updater.js?v=2027010106"></script>
+  <script src="./js/app.js?v=2027010106"></script>
 </body>
 </html>

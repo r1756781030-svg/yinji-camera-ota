@@ -34,7 +34,7 @@
     highContrastBg: false,
     azimuthDeg: 24,
     logoImg: null,
-    zoom2x: false,
+    zoomLevel: 1.0,
     showGuide: false,
     // 实时相机
     facingMode: 'environment',
