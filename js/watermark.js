@@ -608,9 +608,84 @@
     return { x: bx, y: by, w: block.w, h: block.h };
   }
 
+  /**
+   * 渲染单张水印模板可视化预览图（100% 离线实时 Canvas 矢量渲染，与实拍效果完全一致）
+   */
+  const PREVIEW_BG_THEMES = {
+    classic: ['#334155', '#1e293b', '#64748b'],
+    attendance: ['#1e3a5f', '#0f172a', '#3b82f6'],
+    engineering: ['#273244', '#111827', '#f59e0b'],
+    survey: ['#12352c', '#091a16', '#22c55e'],
+    logistics: ['#3b2f1e', '#17151a', '#f6c142'],
+    duty: ['#262344', '#0f172a', '#ef4444'],
+    minimal: ['#475569', '#1e293b', '#94a3b8']
+  };
+
+  function renderTemplatePreviewCanvas(canvas, tplId) {
+    if (!canvas) return;
+    const W = 480;
+    const H = 264;
+    if (canvas.width !== W) canvas.width = W;
+    if (canvas.height !== H) canvas.height = H;
+    const c = canvas.getContext('2d');
+    c.save();
+
+    // 1. 拟真取景照片柔和渐变底图 + 光学微光斑，让白色字体与半透明卡片清晰可见
+    const theme = PREVIEW_BG_THEMES[tplId] || PREVIEW_BG_THEMES.classic;
+    const bg = c.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, theme[0]);
+    bg.addColorStop(1, theme[1]);
+    c.fillStyle = bg;
+    c.fillRect(0, 0, W, H);
+
+    // 柔和环境光晕（模拟真实实拍景深层次）
+    const glow = c.createRadialGradient(W * 0.82, H * 0.18, 6, W * 0.82, H * 0.18, 175);
+    glow.addColorStop(0, theme[2] + '55');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = glow;
+    c.fillRect(0, 0, W, H);
+
+    // 微妙取景器构图线，增强“真实拍照预览”质感
+    c.strokeStyle = 'rgba(255,255,255,0.06)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(W / 3, 0); c.lineTo(W / 3, H);
+    c.moveTo((W * 2) / 3, 0); c.lineTo((W * 2) / 3, H);
+    c.moveTo(0, H / 2); c.lineTo(W, H / 2);
+    c.stroke();
+
+    // 2. 用真实水印渲染器按比例居中绘制该模板
+    const prevTpl = state.template;
+    const prevHighBg = state.highContrastBg;
+    try {
+      state.template = tplId;
+      // 预览图里保持经典/极简的原生清爽质感
+      if (tplId === 'classic' || tplId === 'minimal') state.highContrastBg = prevHighBg;
+      const p = formatDateParts(getActiveDate());
+      const baseBlock = measureTemplate(c, 1.0, p);
+      const padX = 22;
+      const padY = 18;
+      const fitScale = Math.min((W - padX * 2) / Math.max(1, baseBlock.w), (H - padY * 2) / Math.max(1, baseBlock.h), 1.05);
+      const scaledW = baseBlock.w * fitScale;
+      const scaledH = baseBlock.h * fitScale;
+      const ox = (W - scaledW) / 2;
+      const oy = (H - scaledH) / 2;
+
+      c.translate(ox, oy);
+      c.scale(fitScale, fitScale);
+      renderTemplateBody(c, 1.0, p, baseBlock);
+    } finally {
+      state.template = prevTpl;
+      state.highContrastBg = prevHighBg;
+    }
+
+    c.restore();
+  }
+
   YinjiApp.watermark = {
     roundRect,
     parseRows,
-    drawWatermarkOnContext
+    drawWatermarkOnContext,
+    renderTemplatePreviewCanvas
   };
 })(window);

@@ -434,6 +434,7 @@
       document.querySelectorAll('.sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.pane === targetPane));
       document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === targetPane));
     }
+    refreshTemplatePreviews();
   }
   YinjiApp.openWmDrawer = openWmDrawer;
 
@@ -467,6 +468,7 @@
       document.querySelectorAll('.pane').forEach((p) => p.classList.remove('active'));
       btn.classList.add('active');
       $(btn.dataset.pane).classList.add('active');
+      if (btn.dataset.pane === 'paneTpl') refreshTemplatePreviews();
     };
   });
 
@@ -657,25 +659,43 @@
     };
   }
 
-  // ---------- 模板卡片与表单绑定 ----------
+  // ---------- 模板可视化预览图卡片与表单绑定 ----------
+  function refreshTemplatePreviews() {
+    if (!YinjiApp.watermark || !YinjiApp.watermark.renderTemplatePreviewCanvas) return;
+    document.querySelectorAll('.tpl-preview-canvas[data-tpl]').forEach((cv) => {
+      YinjiApp.watermark.renderTemplatePreviewCanvas(cv, cv.dataset.tpl);
+    });
+  }
+
   function buildTemplateCards() {
     const grid = $('tplGrid');
     grid.innerHTML = '';
     TEMPLATES.forEach((t) => {
       const btn = document.createElement('button');
       btn.className = 'tpl-item' + (state.template === t.id ? ' active' : '');
-      btn.innerHTML = `<div class="tpl-title"><span>${t.name}</span><span class="badge-pro">${t.tag}</span></div><div class="tpl-desc">${t.desc}</div>`;
+      btn.innerHTML = `
+        <div class="tpl-preview-box">
+          <canvas class="tpl-preview-canvas" data-tpl="${t.id}"></canvas>
+          <span class="tpl-active-check">✓ 使用中</span>
+        </div>
+        <div class="tpl-title">
+          <span class="tpl-name">${t.name}</span>
+          <span class="badge-pro">${t.tag}</span>
+        </div>`;
       btn.onclick = () => {
         state.template = t.id;
-        buildTemplateCards();
+        document.querySelectorAll('.tpl-item').forEach((el) => el.classList.remove('active'));
+        btn.classList.add('active');
+        showToast(`已切换水印：${t.name}`, 1500);
       };
       grid.appendChild(btn);
     });
+    refreshTemplatePreviews();
   }
   buildTemplateCards();
 
-  $('selTimeSep').onchange = (e) => { state.timeSep = e.target.value; };
-  $('selSecStyle').onchange = (e) => { state.secStyle = e.target.value; };
+  $('selTimeSep').onchange = (e) => { state.timeSep = e.target.value; refreshTemplatePreviews(); };
+  $('selSecStyle').onchange = (e) => { state.secStyle = e.target.value; refreshTemplatePreviews(); };
   $('inpLocation').oninput = (e) => { state.location = e.target.value; };
   $('inpWeather').oninput = (e) => { state.weather = e.target.value; };
   $('inpPerson').oninput = (e) => { state.person = e.target.value; };
@@ -980,7 +1000,7 @@
     Promise.all([
       document.fonts.load('500 62px "YinjiDIN"'),
       document.fonts.load('600 22px "YinjiDIN"')
-    ]).catch(() => {});
+    ]).then(() => refreshTemplatePreviews()).catch(() => {});
   }
 
   global.addEventListener('resize', () => {
