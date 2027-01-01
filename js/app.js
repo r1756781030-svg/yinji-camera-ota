@@ -1193,6 +1193,101 @@
     }
   });
 
+  // ---------- Android 系统侧滑/返回键逐层关闭设置页与弹窗 ----------
+  let lastBackHandledAt = 0;
+  let lastExitPromptAt = 0;
+
+  function closeSettingsPage() {
+    const sp = $('settingsPage');
+    if (sp) sp.classList.remove('show');
+    if (YinjiApp.syncNativePreviewBounds && state.mode === 'camera') {
+      setTimeout(() => YinjiApp.syncNativePreviewBounds(true), 40);
+    }
+  }
+
+  function handleSystemBack() {
+    const now = Date.now();
+    if (now - lastBackHandledAt < 150) return;
+    lastBackHandledAt = now;
+
+    // 按视觉层级从最顶层弹窗开始逐层返回
+    if ($('updateModal') && $('updateModal').classList.contains('show')) {
+      $('updateModal').classList.remove('show');
+      return;
+    }
+    if ($('exportModal') && $('exportModal').classList.contains('show')) {
+      state.isExporting = false;
+      $('resultVideo').pause();
+      $('exportModal').classList.remove('show');
+      return;
+    }
+    if ($('timeModal') && $('timeModal').classList.contains('show')) {
+      $('timeModal').classList.remove('show');
+      if (state.mode === 'photo') {
+        if (YinjiApp.batch) YinjiApp.batch.rebuildTimeline(false);
+        media.renderPhotoStrip();
+      }
+      return;
+    }
+    if ($('batchDrawer') && $('batchDrawer').classList.contains('show')) {
+      $('batchDrawer').classList.remove('show');
+      return;
+    }
+    if ($('wmDrawer') && $('wmDrawer').classList.contains('show')) {
+      $('wmDrawer').classList.remove('show');
+      return;
+    }
+    if ($('settingsPage') && $('settingsPage').classList.contains('show')) {
+      closeSettingsPage();
+      return;
+    }
+    // 非实拍页（照片编辑/拼图/导入视频）按返回一键回到相机取景
+    if (state.mode === 'video' || state.mode === 'photo') {
+      setNav(state.cameraAction === 'photo' ? 'photoCam' : 'videoCam');
+      return;
+    }
+    // 开启着「边拍边拼」槽位时按返回先收起槽位
+    if (YinjiApp.collageStudio && YinjiApp.collageStudio.liveActive) {
+      YinjiApp.collageStudio.setLiveActive(false, false);
+      return;
+    }
+
+    // 主取景页：2 秒内连按两次返回键退出应用（标准原生安卓体验）
+    if (now - lastExitPromptAt < 2000) {
+      const cap = global.Capacitor;
+      const appPlug = cap && cap.Plugins && cap.Plugins.App;
+      if (appPlug && typeof appPlug.exitApp === 'function') {
+        appPlug.exitApp();
+      } else if (cap && typeof cap.nativePromise === 'function') {
+        cap.nativePromise('App', 'exitApp', {}).catch(() => {});
+      }
+      return;
+    }
+    lastExitPromptAt = now;
+    showToast('再滑一次返回退出印记水印相机', 1800);
+  }
+
+  function registerAndroidBackHandler() {
+    const cap = global.Capacitor;
+    try {
+      const appPlug = cap && cap.Plugins && cap.Plugins.App;
+      if (appPlug && typeof appPlug.addListener === 'function') {
+        appPlug.addListener('backButton', () => handleSystemBack());
+      } else if (cap && typeof cap.registerPlugin === 'function') {
+        const dynApp = cap.registerPlugin('App');
+        if (dynApp && typeof dynApp.addListener === 'function') {
+          dynApp.addListener('backButton', () => handleSystemBack());
+        }
+      }
+    } catch {}
+    document.addEventListener('backbutton', (e) => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      handleSystemBack();
+    });
+  }
+
+  registerAndroidBackHandler();
+
   // 根据「默认启动上次页面」恢复上次停留在视频或照片页
   const initialNav = settings.restoreLastPage ? settingsApi.getLastNav() : 'videoCam';
   setNav(initialNav === 'photoCam' ? 'photoCam' : 'videoCam');
