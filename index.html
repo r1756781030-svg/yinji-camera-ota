@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon.svg" />
   <title>印记水印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010117" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010118" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -130,13 +130,18 @@
         </div>
       </div>
 
-      <!-- 照片编辑/拼图模式工具条 -->
+      <!-- 照片编辑 / 批量加字 / 批量加水印 / 拼图模式工具条 -->
       <div class="photo-hud-bar" id="photoBar">
         <div id="photoStrip" class="photo-strip" style="display:none;"></div>
+        <div class="batch-tool-row">
+          <button class="batch-tool-btn" id="btnPickPhotos">📂 选照片</button>
+          <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 批量加字</button>
+          <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 批量水印</button>
+          <button class="batch-tool-btn danger" id="btnClearPhotos">🗑️ 清空</button>
+        </div>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-light" id="btnPickPhotos" style="padding:8px 10px;font-size:12px;">📂 选照片</button>
-          <button class="btn btn-primary btn-full" id="btnExportPhotos" style="padding:8px 10px;font-size:12px;">💾 导出水印图</button>
-          <button class="btn btn-green" id="btnMakeCollage" style="padding:8px 10px;font-size:12px;">🧩 生成拼图</button>
+          <button class="btn btn-primary btn-full" id="btnExportPhotos" style="padding:9px 10px;font-size:12.5px;">💾 批量导出</button>
+          <button class="btn btn-green" id="btnMakeCollage" style="padding:9px 12px;font-size:12.5px;">🧩 生成拼图</button>
         </div>
       </div>
 
@@ -665,6 +670,200 @@
     </div>
   </div>
 
+  <!-- 弹窗：专业批量加字 & 批量加水印工作台 -->
+  <div class="modal-mask" id="batchDrawer">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <span>⚡ 批量加字 &amp; 批量加水印工作台</span>
+        <button class="pill-btn" id="btnCloseBatchDrawer">完成</button>
+      </div>
+      <div class="sub-tabs" style="grid-template-columns:1fr 1fr;">
+        <button class="sub-tab active" data-batch-pane="paneBatchText">✍️ 批量加文字</button>
+        <button class="sub-tab" data-batch-pane="paneBatchWm">🕒 批量加水印</button>
+      </div>
+
+      <!-- 标签 1：专业批量加文字 -->
+      <div class="pane batch-pane active" id="paneBatchText">
+        <div class="switch-row">
+          <span>开启批量加文字（预览图上可直接拖位置）</span>
+          <input type="checkbox" class="toggle" id="chkBatchTextEnable" />
+        </div>
+
+        <div class="batch-seg-row">
+          <button class="batch-seg-btn active" data-text-mode="same">全部统一文字（支持自动序号）</button>
+          <button class="batch-seg-btn" data-text-mode="per_photo">逐张独立 / 多行分配</button>
+        </div>
+
+        <div id="paneTextSame" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="field">
+            <label>统一文字内容（支持多行回车与下方动态变量）</label>
+            <textarea class="inp" id="inpBatchTextGlobal" rows="2" placeholder="例如：现场巡检点位 #{n}/{total}"></textarea>
+          </div>
+          <div class="batch-var-bar">
+            <button class="mini-btn" data-insert-var="{n}">+序号 {n}</button>
+            <button class="mini-btn" data-insert-var="{total}">+总数 {total}</button>
+            <button class="mini-btn" data-insert-var="{date}">+日期</button>
+            <button class="mini-btn" data-insert-var="{time}">+时间</button>
+            <button class="mini-btn" data-insert-var="{loc}">+地点</button>
+          </div>
+        </div>
+
+        <div id="paneTextPerPhoto" style="display:none;flex-direction:column;gap:8px;">
+          <div class="field">
+            <label id="lblCurPhotoTextIdx">当前照片专属文字</label>
+            <input class="inp" id="inpPerPhotoText" placeholder="输入当前选中照片的专属标注文字..." />
+          </div>
+          <div class="field">
+            <label>批量多行按顺序分配（每行对应第 1、2、3... 张）</label>
+            <textarea class="inp" id="inpBatchMultiLines" rows="3" placeholder="东门配电室巡检&#10;B区主控柜测温&#10;屋面防水层复核"></textarea>
+            <button class="btn btn-primary" id="btnApplyMultiLines" style="padding:7px 12px;font-size:12px;">✨ 一键按顺序分配到全部照片</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>文字底框风格</label>
+          <div class="batch-style-grid">
+            <button class="batch-style-btn" data-tstyle="shadow">无底阴影</button>
+            <button class="batch-style-btn" data-tstyle="stroke">醒目描边</button>
+            <button class="batch-style-btn active" data-tstyle="pill">暗透胶囊</button>
+            <button class="batch-style-btn" data-tstyle="red_tag">警示红牌</button>
+            <button class="batch-style-btn" data-tstyle="blue_tag">工程蓝牌</button>
+            <button class="batch-style-btn" data-tstyle="bottom_bar">底部通栏</button>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>字体风格</label>
+            <select class="inp" id="selBatchTextFont">
+              <option value="sans">现代粗黑（推荐）</option>
+              <option value="din">纤细数字 DIN</option>
+              <option value="serif">公文宋体</option>
+              <option value="mono">等宽编号体</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>对齐方式</label>
+            <select class="inp" id="selBatchTextAlign">
+              <option value="left">左对齐</option>
+              <option value="center">居中对齐</option>
+              <option value="right">右对齐</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>文字颜色</label>
+          <div class="batch-color-row">
+            <button class="color-swatch active" data-tcolor="#ffffff" style="background:#ffffff;"></button>
+            <button class="color-swatch" data-tcolor="#facc15" style="background:#facc15;"></button>
+            <button class="color-swatch" data-tcolor="#ef4444" style="background:#ef4444;"></button>
+            <button class="color-swatch" data-tcolor="#22c55e" style="background:#22c55e;"></button>
+            <button class="color-swatch" data-tcolor="#38bdf8" style="background:#38bdf8;"></button>
+            <button class="color-swatch" data-tcolor="#111827" style="background:#111827;"></button>
+            <input type="color" id="inpBatchTextColor" value="#ffffff" style="width:32px;height:28px;border:none;background:none;padding:0;" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>字号 <span id="lblBatchTextSize">100%</span></label>
+            <input type="range" id="rngBatchTextSize" min="50" max="220" value="100" />
+          </div>
+          <div class="field">
+            <label>不透明度 <span id="lblBatchTextAlpha">96%</span></label>
+            <input type="range" id="rngBatchTextAlpha" min="20" max="100" value="96" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>快捷九宫格定位（也可直接在预览图拖动文字块）</label>
+          <div class="pos-grid">
+            <button class="pos-btn active" data-tpos="tl">左上</button>
+            <button class="pos-btn" data-tpos="tc">中上</button>
+            <button class="pos-btn" data-tpos="tr">右上</button>
+            <button class="pos-btn" data-tpos="ml">左中</button>
+            <button class="pos-btn" data-tpos="mc">正中</button>
+            <button class="pos-btn" data-tpos="mr">右中</button>
+            <button class="pos-btn" data-tpos="bl">左下</button>
+            <button class="pos-btn" data-tpos="bc">中下</button>
+            <button class="pos-btn" data-tpos="br">右下</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 标签 2：专业批量加水印（自然流动 / 间隔递增 / 逐张微调） -->
+      <div class="pane batch-pane" id="paneBatchWm">
+        <div class="switch-row">
+          <span>批量叠加水印（关闭可仅做纯批量加字）</span>
+          <input type="checkbox" class="toggle" id="chkBatchWmEnable" checked />
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-ghost btn-full" id="btnBatchPickTpl">🎨 换 35 套水印模板</button>
+          <button class="btn btn-ghost btn-full" id="btnBatchPickBaseTime">🕒 设起始基准时间</button>
+        </div>
+
+        <div class="field">
+          <label>批量时间驱动模式</label>
+          <select class="inp" id="selBatchTimeMode">
+            <option value="natural">🌊 自然随机流动（区间随机间隔 · 最逼真）</option>
+            <option value="fixed_step">⏱️ 固定间隔递增（每张精准加 N 秒/分/时）</option>
+            <option value="range_spread">📊 起止时间段自然铺开（总时长内分布）</option>
+            <option value="same_time">📌 全部统一固定时间</option>
+            <option value="file_mtime">📷 读取原图文件拍摄/修改时间</option>
+          </select>
+        </div>
+
+        <!-- 自然随机流动专属参数 -->
+        <div id="rowBatchNatural" style="display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;">
+          <div style="font-size:12px;color:#93c5fd;font-weight:700;">🌊 自然流动区间（每张在区间内随机递增 + 自然秒尾数）</div>
+          <div style="display:grid;grid-template-columns:1fr auto 1fr 78px;gap:6px;align-items:center;">
+            <input type="number" class="inp" id="inpNatMin" value="18" min="1" max="999" />
+            <span style="color:var(--muted);font-weight:700;">~</span>
+            <input type="number" class="inp" id="inpNatMax" value="75" min="1" max="999" />
+            <select class="inp" id="selNatUnit" style="padding:9px 6px;">
+              <option value="sec">秒</option>
+              <option value="min">分钟</option>
+            </select>
+          </div>
+          <button class="btn btn-ghost" id="btnRerollNatural" style="padding:7px 10px;font-size:12px;">🎲 重新随机生成自然时间序列</button>
+        </div>
+
+        <!-- 固定间隔递增专属参数 -->
+        <div id="rowBatchFixedStep" style="display:none;grid-template-columns:1fr 110px;gap:8px;">
+          <div class="field">
+            <label>每张递增值</label>
+            <input type="number" class="inp" id="inpFixedStepVal" value="1" min="0" max="999" />
+          </div>
+          <div class="field">
+            <label>时间单位</label>
+            <select class="inp" id="selFixedStepUnit">
+              <option value="sec">秒</option>
+              <option value="min" selected>分钟</option>
+              <option value="hour">小时</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 起止总跨度自然铺开 -->
+        <div id="rowBatchRange" style="display:none;flex-direction:column;gap:6px;">
+          <div class="field">
+            <label>首尾总时间跨度（分钟 · 自动自然分布到全部照片）</label>
+            <input type="number" class="inp" id="inpRangeDurMin" value="30" min="1" max="1440" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>逐张时间戳核对与微调 <span id="batchSummaryText" style="color:#86efac;font-weight:600;"></span></label>
+          <div id="batchTimelineList" class="batch-tl-list"></div>
+        </div>
+      </div>
+
+      <button class="btn btn-green btn-full" id="btnBatchRunExport" style="margin-top:2px;">⚡ 一键无损批量导出并存相册</button>
+    </div>
+  </div>
+
   <!-- 弹窗：热更新 -->
   <div class="modal-mask" id="updateModal">
     <div class="modal-sheet">
@@ -691,17 +890,18 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010117"></script>
-  <script src="./js/state.js?v=2027010117"></script>
-  <script src="./js/time-engine.js?v=2027010117"></script>
-  <script src="./js/settings.js?v=2027010117"></script>
-  <script src="./js/watermark-pack.js?v=2027010117"></script>
-  <script src="./js/watermark.js?v=2027010117"></script>
-  <script src="./js/native-bridge.js?v=2027010117"></script>
-  <script src="./js/mp4-muxer.js?v=2027010117"></script>
-  <script src="./js/mp4-recorder.js?v=2027010117"></script>
-  <script src="./js/media.js?v=2027010117"></script>
-  <script src="./js/updater.js?v=2027010117"></script>
-  <script src="./js/app.js?v=2027010117"></script>
+  <script src="./js/config.js?v=2027010118"></script>
+  <script src="./js/state.js?v=2027010118"></script>
+  <script src="./js/time-engine.js?v=2027010118"></script>
+  <script src="./js/settings.js?v=2027010118"></script>
+  <script src="./js/watermark-pack.js?v=2027010118"></script>
+  <script src="./js/watermark.js?v=2027010118"></script>
+  <script src="./js/batch-studio.js?v=2027010118"></script>
+  <script src="./js/native-bridge.js?v=2027010118"></script>
+  <script src="./js/mp4-muxer.js?v=2027010118"></script>
+  <script src="./js/mp4-recorder.js?v=2027010118"></script>
+  <script src="./js/media.js?v=2027010118"></script>
+  <script src="./js/updater.js?v=2027010118"></script>
+  <script src="./js/app.js?v=2027010118"></script>
 </body>
 </html>

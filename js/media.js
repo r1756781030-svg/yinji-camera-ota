@@ -792,98 +792,184 @@
   function loadPhotoFiles(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    files.forEach((file) => {
+    let loadedCount = 0;
+    const batchItems = new Array(files.length);
+
+    files.forEach((file, i) => {
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          state.photos.push({ name: file.name, img, url: reader.result });
-          state.photoIdx = state.photos.length - 1;
-          renderPhotoStrip();
+          batchItems[i] = {
+            name: file.name,
+            lastModified: file.lastModified || Date.now(),
+            img,
+            url: reader.result,
+            customText: ''
+          };
+          loadedCount++;
+          if (loadedCount === files.length) {
+            batchItems.filter(Boolean).forEach((item) => state.photos.push(item));
+            if (state.photoIdx >= state.photos.length) state.photoIdx = 0;
+            if (YinjiApp.batch) {
+              YinjiApp.batch.rebuildTimeline(false);
+              YinjiApp.batch.syncBatchUI();
+            }
+            renderPhotoStrip();
+            showToast(`✅ 已导入 ${files.length} 张照片（当前共 ${state.photos.length} 张）`);
+          }
         };
         img.src = reader.result;
       };
       reader.readAsDataURL(file);
     });
-    showToast(`已导入 ${files.length} 张照片`);
   }
 
   function renderPhotoStrip() {
     const strip = $('photoStrip');
     if (!state.photos.length) {
       strip.style.display = 'none';
+      if (YinjiApp.batch) YinjiApp.batch.syncBatchUI();
       return;
     }
     strip.style.display = 'flex';
     strip.innerHTML = '';
     state.photos.forEach((p, idx) => {
-      const im = document.createElement('img');
-      im.src = p.url;
-      im.className = 'thumb' + (idx === state.photoIdx ? ' active' : '');
-      im.onclick = () => {
+      const card = document.createElement('div');
+      card.className = 'photo-thumb-card' + (idx === state.photoIdx ? ' active' : '');
+      const dt = YinjiApp.batch ? YinjiApp.batch.getPhotoDate(idx) : new Date(state.baseEpochMs);
+      const dp = formatDateParts(dt);
+      card.innerHTML = `
+        <img src="${p.url}" alt="" />
+        <span class="photo-thumb-idx">#${idx + 1}</span>
+        <button class="photo-thumb-del" data-del-photo="${idx}" aria-label="移除照片">×</button>
+        <span class="photo-thumb-time">${dp.h}:${dp.m}:${dp.s}</span>`;
+      card.onclick = (e) => {
+        if (e.target && e.target.closest && e.target.closest('[data-del-photo]')) return;
         state.photoIdx = idx;
         renderPhotoStrip();
+        if (YinjiApp.batch) {
+          YinjiApp.batch.syncPerPhotoTextInput();
+          YinjiApp.batch.renderTimelineList();
+        }
       };
-      strip.appendChild(im);
+      strip.appendChild(card);
+    });
+
+    strip.querySelectorAll('[data-del-photo]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const delIdx = parseInt(btn.dataset.delPhoto, 10);
+        state.photos.splice(delIdx, 1);
+        if (state.photoIdx >= state.photos.length) {
+          state.photoIdx = Math.max(0, state.photos.length - 1);
+        }
+        if (YinjiApp.batch) {
+          YinjiApp.batch.rebuildTimeline(false);
+          YinjiApp.batch.syncBatchUI();
+        }
+        renderPhotoStrip();
+      };
+    });
+
+    if (YinjiApp.batch) YinjiApp.batch.syncBatchUI();
+  }
+
+  function renderSinglePhotoToBlob(p, idx, quality = 0.95) {
+    const batch = YinjiApp.batch;
+    const dt = batch ? batch.getPhotoDate(idx) : new Date(state.baseEpochMs);
+    const off = document.createElement('canvas');
+    off.width = p.img.width;
+    off.height = p.img.height;
+    const octx = off.getContext('2d');
+    octx.drawImage(p.img, 0, 0);
+    if (!batch || batch.wmEnabled) {
+      drawWatermarkOnContext(octx, off.width, off.height, dt);
+    }
+    if (batch && batch.textEnabled) {
+      batch.drawBatchTextOnContext(octx, off.width, off.height, idx, dt);
+    }
+    return new Promise((resolve) => {
+      off.toBlob((blob) => resolve({ blob, dt }), 'image/jpeg', quality);
     });
   }
 
   async function exportAllPhotos() {
     if (!state.photos.length) {
-      showToast('请先导入照片');
+      showToast('请先点击「选照片」导入图片');
       return;
     }
-    const stepMin = parseInt($('inpBatchStep').value || '0', 10);
+    const batch = YinjiApp.batch;
+    if (batch && !batch.wmEnabled && !batch.textEnabled) {
+      showToast('请至少开启「批量加文字」或「批量加水印」其中一项');
+      return;
+    }
+    if (batch) batch.rebuildTimeline(false);
+
     if (state.photos.length === 1) {
-      const p = state.photos[0];
-      const off = document.createElement('canvas');
-      off.width = p.img.width;
-      off.height = p.img.height;
-      const octx = off.getContext('2d');
-      octx.drawImage(p.img, 0, 0);
-      drawWatermarkOnContext(octx, off.width, off.height, new Date(state.baseEpochMs));
-      off.toBlob(
-        (blob) => {
-          const d = formatDateParts(new Date(state.baseEpochMs));
-          openResultModal(
-            'image',
-            blob,
-            `水印图_${d.dateStr.replace(/-/g, '')}_${d.h}${d.m}.jpg`,
-            '原分辨率无损水印图已生成'
-          );
-        },
-        'image/jpeg',
-        0.96
+      const { blob, dt } = await renderSinglePhotoToBlob(state.photos[0], 0, 0.96);
+      if (!blob) return;
+      const d = formatDateParts(dt);
+      openResultModal(
+        'image',
+        blob,
+        `印记成片_${d.dateStr.replace(/-/g, '')}_${d.h}${d.m}${d.s}.jpg`,
+        '原分辨率无损成片已生成'
       );
       return;
     }
-    for (let i = 0; i < state.photos.length; i++) {
-      const p = state.photos[i];
-      const off = document.createElement('canvas');
-      off.width = p.img.width;
-      off.height = p.img.height;
-      const octx = off.getContext('2d');
-      octx.drawImage(p.img, 0, 0);
-      const dt = new Date(state.baseEpochMs + i * stepMin * 60 * 1000);
-      drawWatermarkOnContext(octx, off.width, off.height, dt);
-      await new Promise((res) =>
-        off.toBlob(
-          async (b) => {
-            if (b) {
-              await YinjiApp.native.saveBlobToGallery(b, `批量水印_${i + 1}.jpg`, 'image', { silent: true });
-            }
-            res();
-          },
-          'image/jpeg',
-          0.95
-        )
-      );
+
+    const total = state.photos.length;
+    const modal = $('exportModal');
+    modal.classList.add('show');
+    $('exportTitle').textContent = `正在批量无损处理（共 ${total} 张）`;
+    $('exportProgressArea').style.display = 'flex';
+    $('exportResultArea').style.display = 'none';
+    $('exportFill').style.width = '0%';
+    $('exportPct').textContent = '0%';
+    $('exportStatus').textContent = '准备原分辨率画布...';
+
+    let okCount = 0;
+    let lastBlob = null;
+    let lastName = '';
+
+    for (let i = 0; i < total; i++) {
+      const pct = Math.round(((i + 0.3) / total) * 100);
+      $('exportFill').style.width = `${pct}%`;
+      $('exportPct').textContent = `${pct}%`;
+      $('exportStatus').textContent = `正在烧录并保存第 ${i + 1} / ${total} 张...`;
+
+      const { blob, dt } = await renderSinglePhotoToBlob(state.photos[i], i, 0.95);
+      if (blob) {
+        const dp = formatDateParts(dt);
+        const fname = `印记批量_${String(i + 1).padStart(2, '0')}_${dp.dateStr.replace(/-/g, '')}_${dp.h}${dp.m}${dp.s}.jpg`;
+        const res = await YinjiApp.native.saveBlobToGallery(blob, fname, 'image', { silent: true });
+        if (res && res.ok) okCount++;
+        lastBlob = blob;
+        lastName = fname;
+      }
+      const donePct = Math.round(((i + 1) / total) * 100);
+      $('exportFill').style.width = `${donePct}%`;
+      $('exportPct').textContent = `${donePct}%`;
     }
-    showToast(
-      YinjiApp.native.isNative()
-        ? `✅ 已将 ${state.photos.length} 张水印照直接写入系统相册`
-        : `已完成 ${state.photos.length} 张批量导出`
-    );
+
+    if (lastBlob) {
+      openResultModal(
+        'image',
+        lastBlob,
+        lastName,
+        `✅ 批量完成！已保存 ${okCount}/${total} 张至手机相册`
+      );
+      if (YinjiApp.native && YinjiApp.native.setSaveStatus) {
+        YinjiApp.native.setSaveStatus(
+          `✅ 全部 ${okCount}/${total} 张已按各自时间戳写入 DCIM/YinjiCamera（下方为最后一张预览）`,
+          '#86efac'
+        );
+      }
+    } else {
+      modal.classList.remove('show');
+    }
+    showToast(`✅ 已批量保存 ${okCount}/${total} 张无损成片到相册`, 3600);
   }
 
   function makeCollage() {
@@ -891,6 +977,9 @@
       showToast('拼图至少需要导入 2 张照片');
       return;
     }
+    const batch = YinjiApp.batch;
+    if (batch) batch.rebuildTimeline(false);
+
     const cols = state.photos.length <= 4 ? 2 : 3;
     const rows = Math.ceil(state.photos.length / cols);
     const cellW = 720;
@@ -915,7 +1004,6 @@
     cx.font = '500 22px -apple-system, "PingFang SC", sans-serif';
     cx.fillText(`${dp.dateStr} ${dp.wk} · ${state.location} · 共 ${state.photos.length} 张`, gap, 92);
 
-    const stepMin = parseInt($('inpBatchStep').value || '0', 10);
     state.photos.forEach((p, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
@@ -939,7 +1027,13 @@
         dy = (cellH - dh) / 2;
       }
       sc.drawImage(p.img, dx, dy, dw, dh);
-      drawWatermarkOnContext(sc, cellW, cellH, new Date(state.baseEpochMs + idx * stepMin * 60 * 1000));
+      const dt = batch ? batch.getPhotoDate(idx) : new Date(state.baseEpochMs);
+      if (!batch || batch.wmEnabled) {
+        drawWatermarkOnContext(sc, cellW, cellH, dt);
+      }
+      if (batch && batch.textEnabled) {
+        batch.drawBatchTextOnContext(sc, cellW, cellH, idx, dt);
+      }
       cx.drawImage(sub, x, y);
     });
 

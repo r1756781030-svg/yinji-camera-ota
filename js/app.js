@@ -192,7 +192,20 @@
     }
 
     drawGuideOverlay(ctx, cw, ch);
-    state.lastWmBox = drawWatermarkOnContext(ctx, cw, ch);
+    if (state.mode === 'photo') {
+      const batch = YinjiApp.batch;
+      const photoDate = batch ? batch.getPhotoDate(state.photoIdx) : new Date(state.baseEpochMs);
+      if (!batch || batch.wmEnabled) {
+        state.lastWmBox = drawWatermarkOnContext(ctx, cw, ch, photoDate);
+      } else {
+        state.lastWmBox = null;
+      }
+      if (batch) {
+        batch.drawBatchTextOnContext(ctx, cw, ch, state.photoIdx, photoDate);
+      }
+    } else {
+      state.lastWmBox = drawWatermarkOnContext(ctx, cw, ch);
+    }
     ctx.restore();
 
     if (state.isRecording) {
@@ -296,13 +309,19 @@
 
   let wmTapPointerId = null;
   let wmTapStartMs = 0;
+  let draggingText = false;
+  let textTapPointerId = null;
+  let dragOrigTextPosX = 0.04;
+  let dragOrigTextPosY = 0.06;
 
   mainCanvas.addEventListener('pointerdown', (e) => {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointers.size >= 2) {
       draggingWm = false;
+      draggingText = false;
       wmTapPointerId = null;
+      textTapPointerId = null;
       const pts = Array.from(activePointers.values());
       pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
       pinchStartZoom = state.zoomLevel || 1.0;
@@ -310,14 +329,34 @@
     }
 
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
+
+    // 照片编辑模式下优先检测是否点中「批量文字块」（支持自由拖动 + 单击直接改字）
+    if (state.mode === 'photo' && YinjiApp.batch && YinjiApp.batch.isHitBatchText(pt.cx, pt.cy)) {
+      draggingText = true;
+      draggingWm = false;
+      dragMoved = false;
+      textTapPointerId = e.pointerId;
+      wmTapStartMs = Date.now();
+      dragStartClientX = e.clientX;
+      dragStartClientY = e.clientY;
+      dragStartCanvasX = pt.cx;
+      dragStartCanvasY = pt.cy;
+      dragOrigTextPosX = YinjiApp.batch.textPosX;
+      dragOrigTextPosY = YinjiApp.batch.textPosY;
+      return;
+    }
+
     if (!isHitWatermark(pt.cx, pt.cy)) {
       draggingWm = false;
+      draggingText = false;
       wmTapPointerId = null;
+      textTapPointerId = null;
       showFocusRingAndTrigger(e.clientX, e.clientY);
       return;
     }
 
     draggingWm = true;
+    draggingText = false;
     dragMoved = false;
     wmTapPointerId = e.pointerId;
     wmTapStartMs = Date.now();
@@ -341,17 +380,29 @@
       return;
     }
 
-    if (!draggingWm) return;
+    if (!draggingWm && !draggingText) return;
     if (!dragMoved && Math.hypot(e.clientX - dragStartClientX, e.clientY - dragStartClientY) < 9) return;
     dragMoved = true;
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
     const dx = (pt.cx - dragStartCanvasX) / pt.cw;
     const dy = (pt.cy - dragStartCanvasY) / pt.ch;
-    state.posX = Math.max(0.02, Math.min(0.98, dragOrigPosX + dx));
-    state.posY = Math.max(0.04, Math.min(0.98, dragOrigPosY + dy));
+    if (draggingText && YinjiApp.batch) {
+      YinjiApp.batch.textPosX = Math.max(0.02, Math.min(0.98, dragOrigTextPosX + dx));
+      YinjiApp.batch.textPosY = Math.max(0.02, Math.min(0.98, dragOrigTextPosY + dy));
+    } else if (draggingWm) {
+      state.posX = Math.max(0.02, Math.min(0.98, dragOrigPosX + dx));
+      state.posY = Math.max(0.04, Math.min(0.98, dragOrigPosY + dy));
+    }
   });
 
   function endPointer(e) {
+    const isTextQuickTap =
+      e.type === 'pointerup' &&
+      draggingText &&
+      !dragMoved &&
+      e.pointerId === textTapPointerId &&
+      Date.now() - wmTapStartMs < 550;
+
     const isWmQuickTap =
       e.type === 'pointerup' &&
       draggingWm &&
@@ -362,7 +413,14 @@
     activePointers.delete(e.pointerId);
     if (activePointers.size < 2) pinchStartDist = 0;
     draggingWm = false;
+    draggingText = false;
     wmTapPointerId = null;
+    textTapPointerId = null;
+
+    if (isTextQuickTap && YinjiApp.batch) {
+      YinjiApp.batch.openBatchDrawer('paneBatchText');
+      return;
+    }
 
     // 单击取景器里的水印本体 → 自动进入水印编辑页面（拖动则只移动位置不弹窗）
     if (isWmQuickTap) {
@@ -842,9 +900,25 @@
   $('btnJumpBack').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = Math.max(0, srcVideo.currentTime - 1); };
   $('btnJumpFwd').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = Math.min(srcVideo.duration || 0, srcVideo.currentTime + 1); };
 
-  // 照片与拼图
+  // 照片与批量处理 / 拼图
   $('btnPickPhotos').onclick = () => $('filePhotos').click();
-  $('filePhotos').onchange = (e) => media.loadPhotoFiles(e.target.files);
+  $('filePhotos').onchange = (e) => {
+    media.loadPhotoFiles(e.target.files);
+    e.target.value = '';
+  };
+  if ($('btnClearPhotos')) {
+    $('btnClearPhotos').onclick = () => {
+      if (!state.photos.length) return;
+      state.photos = [];
+      state.photoIdx = 0;
+      media.renderPhotoStrip();
+      if (YinjiApp.batch) {
+        YinjiApp.batch.rebuildTimeline(false);
+        YinjiApp.batch.syncBatchUI();
+      }
+      showToast('已清空全部照片');
+    };
+  }
   $('btnExportPhotos').onclick = media.exportAllPhotos;
   $('btnMakeCollage').onclick = media.makeCollage;
 
@@ -958,7 +1032,13 @@
     syncTimeModalUI();
     $('timeModal').classList.add('show');
   };
-  $('btnCloseTimeModal').onclick = () => $('timeModal').classList.remove('show');
+  $('btnCloseTimeModal').onclick = () => {
+    $('timeModal').classList.remove('show');
+    if (state.mode === 'photo') {
+      if (YinjiApp.batch) YinjiApp.batch.rebuildTimeline(false);
+      media.renderPhotoStrip();
+    }
+  };
   $('chkDynamicTime').onchange = (e) => {
     state.dynamicTime = e.target.checked;
     state.anchorWallMs = Date.now();
@@ -1063,6 +1143,7 @@
 
   // ---------- 启动初始化 ----------
   settingsApi.init();
+  if (YinjiApp.batch && YinjiApp.batch.init) YinjiApp.batch.init();
   renderPresets();
 
   const runtimeEl = $('lblRuntimeEnv');
