@@ -18,6 +18,17 @@
     const camVideo = $('camVideo');
     state.camStream = stream;
     camVideo.srcObject = stream;
+    // 初始化硬件镜头变焦能力，并确保启动即复位到真实 1.0x 视野
+    try {
+      const track = stream.getVideoTracks && stream.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === 'function') {
+        const caps = track.getCapabilities();
+        if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
+          const initZoom = Math.max(caps.zoom.min, Math.min(caps.zoom.max, state.zoomLevel || 1.0));
+          track.applyConstraints({ advanced: [{ zoom: initZoom }] }).catch(() => {});
+        }
+      }
+    } catch {}
     camVideo.onloadedmetadata = () => {
       camVideo.play().catch(() => {});
       state.camReady = true;
@@ -35,6 +46,21 @@
     state.camReady = false;
   }
 
+  async function pickPrimaryBackDeviceId() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return null;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const vids = devices.filter((d) => d.kind === 'videoinput');
+      if (!vids.length) return null;
+      // 优先精准命中 Android Camera2 主摄（camera2 0, facing back），防止拉到 2x 长焦或微距副摄
+      const backList = vids.filter((d) => /back|rear|environment|后置/i.test(d.label || ''));
+      const main0 = backList.find((d) => /\b0\b|camera2\s*0/i.test(d.label || ''));
+      if (main0 && main0.deviceId) return main0.deviceId;
+      if (backList.length > 0 && backList[0].deviceId) return backList[0].deviceId;
+    } catch {}
+    return null;
+  }
+
   async function startCamera() {
     stopCamera();
     $('camFallback').classList.remove('show');
@@ -45,31 +71,52 @@
       );
       return;
     }
-    // 优先请求 4:3/自然广角原生分辨率，避免部分安卓机在 9:16 强约束下自动裁切放大镜头
-    let videoConstraints = { facingMode: { ideal: state.facingMode }, width: { ideal: 1440 }, height: { ideal: 1080 } };
-    if (state.camRatio === '16:9') {
-      videoConstraints = { facingMode: { ideal: state.facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+
+    // 关键修复：使用 resizeMode: 'none' 禁止 Chromium 强行裁切传感器，优先获取原生未裁切 4:3 全视野！
+    const videoConstraints = {
+      width: { ideal: 1280 },
+      height: { ideal: 960 },
+      resizeMode: 'none'
+    };
+
+    if (state.facingMode === 'environment') {
+      const primaryId = await pickPrimaryBackDeviceId();
+      if (primaryId) {
+        videoConstraints.deviceId = { exact: primaryId };
+      } else {
+        videoConstraints.facingMode = { ideal: 'environment' };
+      }
+    } else {
+      videoConstraints.facingMode = { ideal: 'user' };
     }
 
+    const tryOpen = async (vCons, withAudio) =>
+      navigator.mediaDevices.getUserMedia({ video: vCons, audio: withAudio });
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
-        audio: true
-      });
+      const stream = await tryOpen(videoConstraints, true);
       attachCameraStream(stream);
     } catch {
+      // 某些机型不支持 resizeMode 或 exact deviceId，自动降级为标准 4:3 约束
+      const fallbackVideo = {
+        facingMode: { ideal: state.facingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 960 }
+      };
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraints,
-          audio: false
-        });
+        const stream = await tryOpen(fallbackVideo, true);
         attachCameraStream(stream);
-        showToast('麦克风未授权，已切换为静音实拍');
-      } catch (e2) {
-        showCamFallback(
-          '无法开启实时摄像头',
-          `${e2.name || '权限受限'}：可检查手机相机权限，或直接点下方调用系统原相机拍摄。`
-        );
+      } catch {
+        try {
+          const stream = await tryOpen(fallbackVideo, false);
+          attachCameraStream(stream);
+          showToast('麦克风未授权，已切换为静音实拍');
+        } catch (e2) {
+          showCamFallback(
+            '无法开启实时摄像头',
+            `${e2.name || '权限受限'}：可检查手机相机权限，或直接点下方调用系统原相机拍摄。`
+          );
+        }
       }
     }
   }

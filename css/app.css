@@ -181,16 +181,17 @@ button:active { opacity: 0.82; transform: scale(0.96); }
 .rail-locate.spinning svg { animation: spin 0.9s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-/* 照片模式（图2）：变焦栏变为取景框底沿居中横排，定位按钮在右下角 */
+/* 照片模式（1:1 严格对标您右图竖屏照片模式）：变焦与定位保持右侧竖排，位于右下角官方水印上方，彻底零遮挡 */
 .camera-app.mode-photo-sheet .right-rail {
-  left: 0; right: 0; bottom: 16px;
-  flex-direction: row; justify-content: center; pointer-events: none;
+  right: 12px; left: auto; bottom: 88px;
+  flex-direction: column; align-items: center; gap: 10px;
+  pointer-events: auto;
 }
 .camera-app.mode-photo-sheet .zoom-touch-zone {
-  flex-direction: row; gap: 14px; padding: 4px 10px; pointer-events: auto;
+  flex-direction: column; gap: 9px; padding: 6px 4px;
 }
 .camera-app.mode-photo-sheet .rail-locate {
-  position: absolute; right: 12px; bottom: 0; margin-top: 0; pointer-events: auto;
+  position: static; margin-top: 8px;
 }
 
 /* ---------- 底部操作面板：视频模式悬浮暗底（图1） vs 照片模式纯白独立区（图2） ---------- */
@@ -313,6 +314,13 @@ button:active { opacity: 0.82; transform: scale(0.96); }
 .camera-app.mode-photo-sheet .wm-entry-btn { color: #18181b; }
 .camera-app.mode-photo-sheet .wm-stamp-box {
   border-color: #18181b; background: transparent;
+}
+.wm-entry-label {
+  font-size: 12px; font-weight: 600; color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+.camera-app.mode-photo-sheet .wm-entry-label {
+  color: #1f2937; text-shadow: none;
 }
 
 /* 摄像头兜底提示 */

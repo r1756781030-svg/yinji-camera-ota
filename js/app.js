@@ -48,14 +48,16 @@
     const sh = videoEl.videoHeight || 1280;
     const z = Math.max(0.6, Math.min(5.0, Number(zoomVal || 1.0)));
 
+    // 关键修正：1.0x 严格使用完整无裁切自然视野（scaleContain，彻底杜绝任何额外数字放大！）
     const scaleContain = Math.min(cw / sw, ch / sh);
     const scaleCover = Math.max(cw / sw, ch / sh);
-    const baseScale = Math.min(scaleCover, scaleContain * 1.18);
+    // 仅当视频比例与画布极其接近（差异 < 8%）时才轻微铺满，否则保持 100% 原始宽广视野不裁切
+    const baseScale = scaleCover <= scaleContain * 1.08 ? scaleCover : scaleContain;
 
     let drawScale;
     if (z < 1.0) {
-      const t = (z - 0.6) / 0.4;
-      drawScale = scaleContain * (0.94 + 0.06 * t) + (baseScale - scaleContain) * Math.max(0, t);
+      // 若硬件镜头支持真广角(<1.0x)，硬件已拉宽视野，画布保持 1:1；否则缩至 0.92 完整宽幅
+      drawScale = hwZoomSupported && hwZoomMin < 1.0 ? baseScale : scaleContain;
     } else {
       const digitalFactor = hwZoomSupported ? Math.max(1.0, z / Math.max(1.0, hwZoomMax)) : z;
       drawScale = baseScale * digitalFactor;
@@ -481,8 +483,8 @@
     zoomZone.addEventListener('pointermove', (e) => {
       if (!zoomSlideActive) return;
       e.stopPropagation();
-      const isHorizontal = cameraApp.classList.contains('mode-photo-sheet');
-      const delta = isHorizontal ? (zoomStartX - e.clientX) : (zoomStartY - e.clientY);
+      // 视频模式与照片模式现在统一在右侧竖排，均为「上滑放大、下滑缩小」
+      const delta = zoomStartY - e.clientY;
       if (!zoomSlideMoved && Math.abs(delta) < 5) return;
       zoomSlideMoved = true;
       setZoomLevel(zoomStartVal + delta / 50, true);
