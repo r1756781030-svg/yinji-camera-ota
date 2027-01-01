@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon.svg" />
   <title>印记水印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010118" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010119" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -64,7 +64,10 @@
       <div class="shutter-flash" id="shutterFlash"></div>
 
       <div class="stage-float-top">
-        <div class="rec-badge" id="recBadge"><span class="rec-dot"></span><span id="recTimer">REC 00:00</span></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div class="rec-badge" id="recBadge"><span class="rec-dot"></span><span id="recTimer">REC 00:00</span></div>
+          <button class="float-chip" id="btnToggleLiveCollage" style="display:inline-flex;">🧩 边拍边拼</button>
+        </div>
         <button class="float-chip" id="btnImportLocalVideo" style="display:inline-flex;">📂 导入视频加水印</button>
         <button class="float-chip" id="btnBackToLive" style="display:none;">📹 返回实拍取景</button>
       </div>
@@ -130,18 +133,51 @@
         </div>
       </div>
 
+      <!-- 边拍边拼实时槽位栏（拍照模式一键开启，连拍自动入槽拼高清汇报图） -->
+      <div class="live-collage-tray" id="liveCollageTray">
+        <div class="lc-head">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:12px;font-weight:800;color:#1d4ed8;">🧩 边拍边拼</span>
+            <select class="lc-select" id="selLiveCollageLayout">
+              <option value="grid2">2格对比</option>
+              <option value="grid4" selected>4宫格</option>
+              <option value="grid6">6宫格</option>
+              <option value="grid9">9宫格</option>
+              <option value="long_v">竖向长图</option>
+              <option value="left_right">左图右字</option>
+            </select>
+            <span class="lc-count" id="lblLiveCollageCount">已拍 0/4 张</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <button class="lc-btn-ghost" id="btnLiveCollageClear">清空</button>
+            <button class="lc-btn-primary" id="btnLiveCollageBuild" disabled>⚡ 拼图</button>
+            <button class="lc-btn-ghost" id="btnLiveCollageClose" aria-label="退出边拍边拼">✕</button>
+          </div>
+        </div>
+        <div class="lc-slots" id="liveCollageSlots"></div>
+      </div>
+
       <!-- 照片编辑 / 批量加字 / 批量加水印 / 拼图模式工具条 -->
       <div class="photo-hud-bar" id="photoBar">
         <div id="photoStrip" class="photo-strip" style="display:none;"></div>
         <div class="batch-tool-row">
-          <button class="batch-tool-btn" id="btnPickPhotos">📂 选照片</button>
+          <button class="batch-tool-btn" id="btnPickPhotos">📂 多选照片</button>
           <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 批量加字</button>
           <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 批量水印</button>
           <button class="batch-tool-btn danger" id="btnClearPhotos">🗑️ 清空</button>
         </div>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-primary btn-full" id="btnExportPhotos" style="padding:9px 10px;font-size:12.5px;">💾 批量导出</button>
-          <button class="btn btn-green" id="btnMakeCollage" style="padding:9px 12px;font-size:12.5px;">🧩 生成拼图</button>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="btn btn-primary" id="btnExportPhotos" style="flex:1;padding:8px 8px;font-size:12px;">💾 批量导出</button>
+          <select class="lc-select" id="selPhotoCollageLayout" style="height:36px;">
+            <option value="grid2">2格</option>
+            <option value="grid4" selected>4宫格</option>
+            <option value="grid6">6宫格</option>
+            <option value="grid9">9宫格</option>
+            <option value="long_v">长图</option>
+            <option value="left_right">左图右字</option>
+          </select>
+          <button class="btn btn-green" id="btnMakeCollage" style="padding:8px 10px;font-size:12px;white-space:nowrap;">🧩 拼图</button>
+          <button class="btn btn-light" id="btnStartLiveCollageFromPhoto" style="padding:8px 8px;font-size:12px;white-space:nowrap;">📸 边拍边拼</button>
         </div>
       </div>
 
@@ -890,18 +926,19 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010118"></script>
-  <script src="./js/state.js?v=2027010118"></script>
-  <script src="./js/time-engine.js?v=2027010118"></script>
-  <script src="./js/settings.js?v=2027010118"></script>
-  <script src="./js/watermark-pack.js?v=2027010118"></script>
-  <script src="./js/watermark.js?v=2027010118"></script>
-  <script src="./js/batch-studio.js?v=2027010118"></script>
-  <script src="./js/native-bridge.js?v=2027010118"></script>
-  <script src="./js/mp4-muxer.js?v=2027010118"></script>
-  <script src="./js/mp4-recorder.js?v=2027010118"></script>
-  <script src="./js/media.js?v=2027010118"></script>
-  <script src="./js/updater.js?v=2027010118"></script>
-  <script src="./js/app.js?v=2027010118"></script>
+  <script src="./js/config.js?v=2027010119"></script>
+  <script src="./js/state.js?v=2027010119"></script>
+  <script src="./js/time-engine.js?v=2027010119"></script>
+  <script src="./js/settings.js?v=2027010119"></script>
+  <script src="./js/watermark-pack.js?v=2027010119"></script>
+  <script src="./js/watermark.js?v=2027010119"></script>
+  <script src="./js/batch-studio.js?v=2027010119"></script>
+  <script src="./js/collage-studio.js?v=2027010119"></script>
+  <script src="./js/native-bridge.js?v=2027010119"></script>
+  <script src="./js/mp4-muxer.js?v=2027010119"></script>
+  <script src="./js/mp4-recorder.js?v=2027010119"></script>
+  <script src="./js/media.js?v=2027010119"></script>
+  <script src="./js/updater.js?v=2027010119"></script>
+  <script src="./js/app.js?v=2027010119"></script>
 </body>
 </html>

@@ -441,6 +441,7 @@
     const photoBar = $('photoBar');
     const btnImportVid = $('btnImportLocalVideo');
     const btnBackLive = $('btnBackToLive');
+    const btnLiveCol = $('btnToggleLiveCollage');
     const rightRail = $('rightRail');
 
     if (nav === 'videoCam') {
@@ -452,9 +453,11 @@
       photoBar.classList.remove('show');
       btnImportVid.style.display = 'inline-flex';
       btnBackLive.style.display = 'none';
+      if (btnLiveCol) btnLiveCol.style.display = 'inline-flex';
       rightRail.style.display = 'flex';
       srcVideo.pause();
       if (!wasCamera) media.startCamera();
+      if (YinjiApp.collageStudio) YinjiApp.collageStudio.renderLiveTray();
       return;
     }
 
@@ -467,9 +470,11 @@
       photoBar.classList.remove('show');
       btnImportVid.style.display = 'none';
       btnBackLive.style.display = 'none';
+      if (btnLiveCol) btnLiveCol.style.display = 'inline-flex';
       rightRail.style.display = 'flex';
       srcVideo.pause();
       if (!wasCamera) media.startCamera();
+      if (YinjiApp.collageStudio) YinjiApp.collageStudio.renderLiveTray();
       return;
     }
 
@@ -480,19 +485,24 @@
       photoBar.classList.add('show');
       btnImportVid.style.display = 'none';
       btnBackLive.style.display = 'inline-flex';
+      if (btnLiveCol) btnLiveCol.style.display = 'none';
       rightRail.style.display = 'none';
       media.stopCamera();
       $('camFallback').classList.remove('show');
+      if (YinjiApp.collageStudio) YinjiApp.collageStudio.renderLiveTray();
       if (!state.photos.length) {
-        showToast(nav === 'collage' ? '请选择 2 张以上照片生成汇报拼图' : '请选择本地照片添加高清水印');
+        showToast(nav === 'collage' ? '点「📂 多选照片」或「📸 边拍边拼」现拍现拼' : '点「📂 多选照片」一次选多张批量加字/加水印');
       }
     }
   }
+  YinjiApp.setNav = setNav;
 
   function enterImportedVideoMode() {
     state.mode = 'video';
     cameraApp.classList.remove('mode-photo-sheet');
     $('videoBar').classList.add('show');
+    if ($('btnToggleLiveCollage')) $('btnToggleLiveCollage').style.display = 'none';
+    if (YinjiApp.collageStudio) YinjiApp.collageStudio.renderLiveTray();
     $('photoBar').classList.remove('show');
     $('btnImportLocalVideo').style.display = 'inline-flex';
     $('btnBackToLive').style.display = 'inline-flex';
@@ -900,8 +910,26 @@
   $('btnJumpBack').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = Math.max(0, srcVideo.currentTime - 1); };
   $('btnJumpFwd').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = Math.min(srcVideo.duration || 0, srcVideo.currentTime + 1); };
 
-  // 照片与批量处理 / 拼图
-  $('btnPickPhotos').onclick = () => $('filePhotos').click();
+  // 照片与批量处理 / 拼图（优先调起 Android 13+ 原生多选照片墙，一次勾选最多 50 张！）
+  $('btnPickPhotos').onclick = async () => {
+    if (YinjiApp.native && YinjiApp.native.pickMultiplePhotosNative) {
+      try {
+        const res = await YinjiApp.native.pickMultiplePhotosNative(50);
+        if (res && res.supported) {
+          if (!res.cancelled && res.items && res.items.length) {
+            media.addPickedPhotoItems(res.items);
+          }
+          return;
+        }
+      } catch (err) {
+        showToast('调起原生多选相册失败，已切换系统选择器');
+      }
+    }
+    if (YinjiApp.native && YinjiApp.native.isNative()) {
+      showToast('💡 长按第一张图可连选多张（覆盖装 v2.3 APK 可直接点勾选 50 张）', 3200);
+    }
+    $('filePhotos').click();
+  };
   $('filePhotos').onchange = (e) => {
     media.loadPhotoFiles(e.target.files);
     e.target.value = '';
@@ -1144,6 +1172,7 @@
   // ---------- 启动初始化 ----------
   settingsApi.init();
   if (YinjiApp.batch && YinjiApp.batch.init) YinjiApp.batch.init();
+  if (YinjiApp.collageStudio && YinjiApp.collageStudio.init) YinjiApp.collageStudio.init();
   renderPresets();
 
   const runtimeEl = $('lblRuntimeEnv');

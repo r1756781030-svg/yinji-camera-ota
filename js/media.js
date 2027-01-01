@@ -478,12 +478,14 @@
         const wmH = Math.round(wmW * aspect);
         const wmBase64 = renderTransparentWatermarkBase64(wmW, wmH);
         showToast('正在合成原厂高清水印照...');
+        const liveColActive = Boolean(YinjiApp.collageStudio && YinjiApp.collageStudio.liveActive);
         const res = await YinjiApp.nativeCam.takePhotoWithWatermark({
           fileName: fname,
           watermarkPngBase64: wmBase64,
           saveRawOrig: Boolean(s.saveOrigPhoto),
           selfieMirror: Boolean(s.selfieMirror),
           autoSave: true,
+          returnImageDataUrl: liveColActive,
           maxLongEdge: resMap[s.photoRes] || 2560,
           targetAspect: (mainCanvas.width || 720) / (mainCanvas.height || 1280)
         });
@@ -496,8 +498,16 @@
             if (ph) ph.style.display = 'none';
           }
         }
-        const kb = Math.max(1, Math.round(((res && res.bytes) || 0) / 1024));
-        showToast(`✅ 原厂高清照已存相册：${(res && res.displayPath) || fname}（${kb} KB）`, 3200);
+        if (liveColActive && res && (res.collageDataUrl || res.thumbDataUrl)) {
+          YinjiApp.collageStudio.addLiveShot(res.collageDataUrl || res.thumbDataUrl, {
+            dateMs: getActiveDate().getTime(),
+            location: state.location,
+            note: state.note || state.title
+          });
+        } else {
+          const kb = Math.max(1, Math.round(((res && res.bytes) || 0) / 1024));
+          showToast(`✅ 原厂高清照已存相册：${(res && res.displayPath) || fname}（${kb} KB）`, 3200);
+        }
       } catch (err) {
         showToast('原生拍照失败：' + ((err && err.message) || err), 3500);
       }
@@ -551,10 +561,19 @@
           if (ph) ph.style.display = 'none';
         }
 
+        // 若开启「边拍边拼」，自动收入实时拼图槽
+        if (YinjiApp.collageStudio && YinjiApp.collageStudio.liveActive) {
+          YinjiApp.collageStudio.addLiveShot(off.toDataURL('image/jpeg', 0.92), {
+            dateMs: getActiveDate().getTime(),
+            location: state.location,
+            note: state.note || state.title
+          });
+        }
+
         // 关闭「拍摄后手动确认」时：像真实相机一样直接静默入相册！开启时弹出确认与快速加字窗
         if (!s.confirmAfterCapture && YinjiApp.native && YinjiApp.native.isNative()) {
-          await YinjiApp.native.saveBlobToGallery(blob, fname, 'image', { silent: false });
-        } else {
+          await YinjiApp.native.saveBlobToGallery(blob, fname, 'image', { silent: Boolean(YinjiApp.collageStudio && YinjiApp.collageStudio.liveActive) });
+        } else if (!(YinjiApp.collageStudio && YinjiApp.collageStudio.liveActive)) {
           openResultModal('image', blob, fname, '拍摄后确认 · 可快速加字标注');
         }
       },
@@ -972,78 +991,48 @@
     showToast(`✅ 已批量保存 ${okCount}/${total} 张无损成片到相册`, 3600);
   }
 
+  function addPickedPhotoItems(items) {
+    if (!items || !items.length) return;
+    let loadedCount = 0;
+    const ready = new Array(items.length);
+    items.forEach((it, i) => {
+      const img = new Image();
+      img.onload = () => {
+        ready[i] = {
+          name: it.name || `photo_${i + 1}.jpg`,
+          lastModified: it.lastModified || Date.now(),
+          img,
+          url: it.url,
+          customText: ''
+        };
+        loadedCount++;
+        if (loadedCount === items.length) {
+          ready.filter(Boolean).forEach((x) => state.photos.push(x));
+          if (state.photoIdx >= state.photos.length) state.photoIdx = 0;
+          if (YinjiApp.batch) {
+            YinjiApp.batch.rebuildTimeline(false);
+            YinjiApp.batch.syncBatchUI();
+          }
+          renderPhotoStrip();
+          showToast(`✅ 已一次导入 ${items.length} 张照片（当前共 ${state.photos.length} 张）`);
+        }
+      };
+      img.onerror = () => {
+        loadedCount++;
+      };
+      img.src = it.url;
+    });
+  }
+
   function makeCollage() {
-    if (state.photos.length < 2) {
-      showToast('拼图至少需要导入 2 张照片');
+    if (YinjiApp.collageStudio && YinjiApp.collageStudio.buildCollageFromItems) {
+      YinjiApp.collageStudio.buildCollageFromItems(state.photos, {
+        alreadyWatermarked: false,
+        layout: YinjiApp.collageStudio.layout
+      });
       return;
     }
-    const batch = YinjiApp.batch;
-    if (batch) batch.rebuildTimeline(false);
-
-    const cols = state.photos.length <= 4 ? 2 : 3;
-    const rows = Math.ceil(state.photos.length / cols);
-    const cellW = 720;
-    const cellH = 720;
-    const gap = 18;
-    const headerH = 110;
-    const W = cols * cellW + (cols + 1) * gap;
-    const H = headerH + rows * cellH + (rows + 1) * gap;
-
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const cx = c.getContext('2d');
-    cx.fillStyle = '#0f172a';
-    cx.fillRect(0, 0, W, H);
-
-    cx.fillStyle = '#ffffff';
-    cx.font = '800 40px -apple-system, "PingFang SC", sans-serif';
-    cx.fillText($('inpCollageTitle').value || '现场工作汇报拼图', gap, 54);
-    const dp = formatDateParts(new Date(state.baseEpochMs));
-    cx.fillStyle = '#94a3b8';
-    cx.font = '500 22px -apple-system, "PingFang SC", sans-serif';
-    cx.fillText(`${dp.dateStr} ${dp.wk} · ${state.location} · 共 ${state.photos.length} 张`, gap, 92);
-
-    state.photos.forEach((p, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = gap + col * (cellW + gap);
-      const y = headerH + gap + row * (cellH + gap);
-
-      const sub = document.createElement('canvas');
-      sub.width = cellW;
-      sub.height = cellH;
-      const sc = sub.getContext('2d');
-      const ir = p.img.width / p.img.height;
-      let dw = cellW;
-      let dh = cellH;
-      let dx = 0;
-      let dy = 0;
-      if (ir > 1) {
-        dw = cellH * ir;
-        dx = (cellW - dw) / 2;
-      } else {
-        dh = cellW / ir;
-        dy = (cellH - dh) / 2;
-      }
-      sc.drawImage(p.img, dx, dy, dw, dh);
-      const dt = batch ? batch.getPhotoDate(idx) : new Date(state.baseEpochMs);
-      if (!batch || batch.wmEnabled) {
-        drawWatermarkOnContext(sc, cellW, cellH, dt);
-      }
-      if (batch && batch.textEnabled) {
-        batch.drawBatchTextOnContext(sc, cellW, cellH, idx, dt);
-      }
-      cx.drawImage(sub, x, y);
-    });
-
-    c.toBlob(
-      (blob) => {
-        openResultModal('image', blob, `汇报拼图_${dp.dateStr.replace(/-/g, '')}.jpg`, '高清汇报拼图已生成');
-      },
-      'image/jpeg',
-      0.95
-    );
+    showToast('拼图引擎未初始化');
   }
 
   function openResultModal(type, blob, fileName, title) {
@@ -1122,6 +1111,7 @@
     loadVideoFile,
     exportWatermarkedVideo,
     loadPhotoFiles,
+    addPickedPhotoItems,
     renderPhotoStrip,
     exportAllPhotos,
     makeCollage,

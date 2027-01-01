@@ -346,6 +346,43 @@
     stopVideoRecording: () => callNative('YinjiCamera', 'stopVideoRecording', {})
   };
 
+  /**
+   * 5) 原生 Android 13+ 一键勾选多图选择器（单次最多连选 50 张，逐张安全读入防内存溢出）
+   */
+  async function pickMultiplePhotosNative(max = 50) {
+    if (!isNative()) return { supported: false };
+    try {
+      const res = await callNative('YinjiGallery', 'pickMultiplePhotos', { max });
+      if (res && res.cancelled) return { supported: true, cancelled: true, items: [] };
+      const metaList = (res && Array.isArray(res.photos)) ? res.photos : [];
+      if (!metaList.length) return { supported: true, cancelled: false, items: [] };
+
+      const items = [];
+      for (let i = 0; i < metaList.length; i++) {
+        const m = metaList[i];
+        showToast(`正在导入第 ${i + 1}/${metaList.length} 张...`, 1200);
+        try {
+          const dataRes = await callNative('YinjiGallery', 'readPickedPhoto', { id: m.id });
+          if (dataRes && dataRes.dataUrl) {
+            items.push({
+              name: m.name || `photo_${i + 1}.jpg`,
+              lastModified: m.lastModified || Date.now(),
+              url: dataRes.dataUrl
+            });
+          }
+        } catch {}
+      }
+      return { supported: true, cancelled: false, items };
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      // 仅当旧版 APK 未实现该方法时回退网页选择器
+      if (/not implemented|unimplemented|method.*not found|does not exist/i.test(msg)) {
+        return { supported: false };
+      }
+      throw err;
+    }
+  }
+
   YinjiApp.native = {
     isNative,
     getPlatform,
@@ -354,6 +391,7 @@
     setSaveStatus,
     saveBlobToGallery,
     shareBlobNative,
-    getCurrentLocation
+    getCurrentLocation,
+    pickMultiplePhotosNative
   };
 })(window);
