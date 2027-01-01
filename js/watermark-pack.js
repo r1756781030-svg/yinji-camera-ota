@@ -75,11 +75,11 @@
   }
 
   function extractLatLng() {
-    const txt = state.coord || '36.2661°N, 120.3826°E · 24m';
+    const txt = state.coord || '39.9087°N, 116.4551°E · 42m';
     const parts = txt.split(/[·,|]/).map((s) => s.trim()).filter(Boolean);
-    const lat = parts[0] || '36.2661°N';
-    const lng = parts[1] || '120.3826°E';
-    const alt = parts[2] || '24m';
+    const lat = parts[0] || '39.9087°N';
+    const lng = parts[1] || '116.4551°E';
+    const alt = parts[2] || '42m';
     return { lat, lng, alt };
   }
 
@@ -345,7 +345,7 @@
     const h = b.h;
     const dotDate = getDotDate(p);
     const hm = getHm(p);
-    const loc = state.location || '青岛市城阳区 · 仲村小区1期南区';
+    const loc = state.location || '北京市朝阳区 · 建国门外大街';
     const rows = parseRows();
     const coordParts = extractLatLng();
 
@@ -774,7 +774,7 @@
         c.font = `800 ${Math.round(36 * u)}px ${FONT_DIN}, ${FONT_SANS}`;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillText(state.plateNo || '鲁B·88888', pw / 2, ph / 2 + 1 * u);
+        c.fillText(state.plateNo || '京A·88888', pw / 2, ph / 2 + 1 * u);
         c.textAlign = 'left';
 
         setShadow(c, u);

@@ -46,7 +46,7 @@
   }
 
   /**
-   * 1:1 复刻今日水印相机大时间渲染：
+   * 经典高精大时间渲染：
    * 采用本地 YinjiDIN 纤细无衬线数字，并对冒号(:)与视频圆点(.)做光学居中微调，
    * 确保不同平台像素对齐且在亮背景下有清晰锐度微描边。
    */
@@ -520,7 +520,7 @@
     // 顶行：品牌主标题
     c.font = `800 ${Math.round(23.5 * u)}px ${FONT_SANS}`;
     c.textBaseline = 'alphabetic';
-    c.fillText(state.badgeBrand || '印记水印', rx, pillY - 6 * u);
+    c.fillText(state.badgeBrand || '锐印水印', rx, pillY - 6 * u);
 
     c.restore();
   }
@@ -630,7 +630,7 @@
     const c = canvas.getContext('2d');
     c.save();
 
-    // 1:1 复刻今日水印相机模板库的经典中性灰蓝实拍底板（白字、黄标、白卡、液晶表皆高度清晰）
+    // 模板库经典中性灰蓝实拍底板（白字、黄标、白卡、液晶表皆高度清晰）
     const bg = c.createLinearGradient(0, 0, W, H);
     if (tplId === 'classic' || tplId === 'highlight') {
       bg.addColorStop(0, '#5a616b');
