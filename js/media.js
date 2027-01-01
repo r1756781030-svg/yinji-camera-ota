@@ -1,0 +1,633 @@
+(function (global) {
+  'use strict';
+
+  const YinjiApp = global.YinjiApp;
+  const { $, showToast } = YinjiApp;
+  const { VIDEO_BITRATE_LIVE, VIDEO_BITRATE_EXPORT, AUDIO_BITRATE } = YinjiApp.config;
+  const state = YinjiApp.state;
+  const { getActiveDate, formatDateParts, syncTimeDock } = YinjiApp.time;
+  const { drawWatermarkOnContext } = YinjiApp.watermark;
+
+  function showCamFallback(title, msg) {
+    $('camFallbackTitle').textContent = title;
+    $('camFallbackMsg').textContent = msg;
+    $('camFallback').classList.add('show');
+  }
+
+  function attachCameraStream(stream) {
+    const camVideo = $('camVideo');
+    state.camStream = stream;
+    camVideo.srcObject = stream;
+    camVideo.onloadedmetadata = () => {
+      camVideo.play().catch(() => {});
+      state.camReady = true;
+      $('camFallback').classList.remove('show');
+    };
+  }
+
+  function stopCamera() {
+    if (state.isRecording) stopLiveRecording();
+    if (state.camStream) {
+      state.camStream.getTracks().forEach((t) => t.stop());
+      state.camStream = null;
+    }
+    state.camReady = false;
+  }
+
+  async function startCamera() {
+    stopCamera();
+    $('camFallback').classList.remove('show');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCamFallback(
+        '当前容器不支持网页实时摄像头',
+        '请安装打包后的 App 或在手机 Safari HTTPS 下打开，或直接点击下方调用系统原相机。'
+      );
+      return;
+    }
+    let w = 1080;
+    let h = 1920;
+    if (state.camRatio === '16:9') {
+      w = 1920;
+      h = 1080;
+    } else if (state.camRatio === '3:4') {
+      w = 1080;
+      h = 1440;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: state.facingMode }, width: { ideal: w }, height: { ideal: h } },
+        audio: true
+      });
+      attachCameraStream(stream);
+    } catch {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: state.facingMode }, width: { ideal: w }, height: { ideal: h } },
+          audio: false
+        });
+        attachCameraStream(stream);
+        showToast('麦克风未授权，已切换为静音实拍');
+      } catch (e2) {
+        showCamFallback(
+          '无法开启实时摄像头',
+          `${e2.name || '权限受限'}：可检查手机相机权限，或直接点下方调用系统原相机拍摄。`
+        );
+      }
+    }
+  }
+
+  /**
+   * 优先选择 iOS / Android 通用性最好的 H.264 + AAC MP4 编码，确保直接写入相册可播放
+   */
+  function pickRecorderMime() {
+    const types = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1.640028,mp4a.40.2',
+      'video/mp4;codecs=avc1.42E01E',
+      'video/mp4',
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp9,opus',
+      'video/webm'
+    ];
+    for (const t of types) {
+      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) return t;
+    }
+    return '';
+  }
+
+  /**
+   * 兼容 iOS WKWebView 的视频原声音轨提取：
+   * 优先 captureStream()，iOS 不支持时自动走 AudioContext.createMediaElementSource 桥接音轨。
+   */
+  function attachVideoAudioTrack(videoEl, outStream) {
+    try {
+      const cap = videoEl.captureStream
+        ? videoEl.captureStream()
+        : videoEl.mozCaptureStream
+          ? videoEl.mozCaptureStream()
+          : null;
+      if (cap && cap.getAudioTracks().length > 0) {
+        cap.getAudioTracks().forEach((t) => outStream.addTrack(t));
+        return true;
+      }
+    } catch {}
+
+    // iOS Safari / WKWebView 兜底：通过 WebAudio 复用同一个 MediaElementSource 提取原声
+    try {
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx) return false;
+      if (!videoEl._yinjiAudioGraph) {
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaElementSource(videoEl);
+        const dest = ctx.createMediaStreamDestination();
+        const monitorGain = ctx.createGain();
+        monitorGain.gain.value = 0.001; // 避免导出过程手机外放过响同时保持音频管线活跃
+        source.connect(dest);
+        source.connect(monitorGain);
+        monitorGain.connect(ctx.destination);
+        videoEl._yinjiAudioGraph = { ctx, source, dest, monitorGain };
+      }
+      const graph = videoEl._yinjiAudioGraph;
+      if (graph.ctx.state === 'suspended') {
+        graph.ctx.resume().catch(() => {});
+      }
+      const tracks = graph.dest.stream.getAudioTracks();
+      if (tracks.length > 0) {
+        tracks.forEach((t) => outStream.addTrack(t));
+        return true;
+      }
+    } catch (err) {
+      console.warn('WebAudio 原声桥接失败，降级为无声导出：', err);
+    }
+    return false;
+  }
+
+  function startLiveRecording() {
+    if (!state.camReady) {
+      showToast('请先开启摄像头');
+      return;
+    }
+    const mainCanvas = $('mainCanvas');
+    const mime = pickRecorderMime();
+    const canvasStream = mainCanvas.captureStream(30);
+    if (state.camStream) {
+      state.camStream.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
+    }
+    state.recChunks = [];
+    const opts = {
+      videoBitsPerSecond: VIDEO_BITRATE_LIVE,
+      audioBitsPerSecond: AUDIO_BITRATE
+    };
+    if (mime) opts.mimeType = mime;
+
+    try {
+      state.mediaRecorder = new MediaRecorder(canvasStream, opts);
+    } catch {
+      state.mediaRecorder = new MediaRecorder(canvasStream);
+    }
+    state.mediaRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) state.recChunks.push(ev.data);
+    };
+    state.mediaRecorder.onstop = () => {
+      const actualMime = state.mediaRecorder.mimeType || mime || 'video/mp4';
+      const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(state.recChunks, { type: actualMime });
+      const ts = formatDateParts(getActiveDate());
+      openResultModal(
+        'video',
+        blob,
+        `水印实拍_${ts.dateStr.replace(/-/g, '')}_${ts.h}${ts.m}${ts.s}.${ext}`,
+        '实拍水印视频已生成'
+      );
+    };
+    state.mediaRecorder.start(250);
+    state.isRecording = true;
+    state.recStartMs = Date.now();
+    $('recBadge').classList.add('show');
+    $('btnToggleRec').textContent = '⏹ 停止录像并生成';
+    showToast('开始录像（14 Mbps）！录中点「改时间」可实时热改水印');
+  }
+
+  function stopLiveRecording() {
+    if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+      state.mediaRecorder.stop();
+    }
+    state.isRecording = false;
+    $('recBadge').classList.remove('show');
+    $('btnToggleRec').textContent = '⏺ 开始录水印';
+  }
+
+  function snapLivePhoto() {
+    if (!state.camReady) {
+      showToast('请先开启摄像头');
+      return;
+    }
+    const camVideo = $('camVideo');
+    const w = camVideo.videoWidth;
+    const h = camVideo.videoHeight;
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext('2d');
+    octx.drawImage(camVideo, 0, 0, w, h);
+
+    if ($('chkKeepOrig').checked) {
+      off.toBlob(
+        (b) => {
+          if (b) YinjiApp.native.saveBlobToGallery(b, `原片_${Date.now()}.jpg`, 'image', { silent: true });
+        },
+        'image/jpeg',
+        0.96
+      );
+    }
+    drawWatermarkOnContext(octx, w, h);
+    off.toBlob(
+      (blob) => {
+        const p = formatDateParts(getActiveDate());
+        openResultModal(
+          'image',
+          blob,
+          `水印拍照_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.jpg`,
+          '高清实拍水印照已生成'
+        );
+      },
+      'image/jpeg',
+      0.96
+    );
+  }
+
+  function loadVideoFile(file) {
+    if (!file) return;
+    const srcVideo = $('srcVideo');
+    const url = URL.createObjectURL(file);
+    srcVideo.src = url;
+    srcVideo.load();
+    srcVideo.onloadedmetadata = () => {
+      state.vidLoaded = true;
+      $('vidSeek').max = srcVideo.duration || 10;
+      $('vidDurSec').textContent = `${(srcVideo.duration || 0).toFixed(1)}s`;
+      // 导入即定位 0.05s 强制解码首帧，防止预览黑屏
+      srcVideo.currentTime = Math.min(0.05, (srcVideo.duration || 1) / 2);
+      syncTimeDock();
+      showToast('视频已载入，可拖动进度条核对每一秒水印');
+    };
+  }
+
+  async function exportWatermarkedVideo() {
+    if (!state.vidLoaded) {
+      showToast('请先导入一段本地视频');
+      return;
+    }
+    if (state.isExporting) return;
+    const srcVideo = $('srcVideo');
+    state.isExporting = true;
+
+    // 必须在用户点击同步上下文内提前解锁 WebAudio，确保 iOS 1x 导出保留原声
+    if (!state.vidExportFast && srcVideo._yinjiAudioGraph && srcVideo._yinjiAudioGraph.ctx.state === 'suspended') {
+      srcVideo._yinjiAudioGraph.ctx.resume().catch(() => {});
+    }
+
+    const modal = $('exportModal');
+    modal.classList.add('show');
+    $('exportTitle').textContent = '正在高清烧录水印视频...';
+    $('exportProgressArea').style.display = 'flex';
+    $('exportResultArea').style.display = 'none';
+    $('exportFill').style.width = '0%';
+    $('exportPct').textContent = '0%';
+    $('exportStatus').textContent = '首帧解码与超清画布初始化中...';
+
+    const vw = srcVideo.videoWidth || 720;
+    const vh = srcVideo.videoHeight || 1280;
+    // 短边不足 720p 超采样放大，长边上限 1920px
+    const shortSide = Math.min(vw, vh);
+    const longSide = Math.max(vw, vh);
+    let scaleFactor = 1;
+    if (shortSide < 720) scaleFactor = 720 / shortSide;
+    if (longSide * scaleFactor > 1920) scaleFactor = 1920 / longSide;
+
+    const ew = Math.round((vw * scaleFactor) / 2) * 2;
+    const eh = Math.round((vh * scaleFactor) / 2) * 2;
+
+    const expCanvas = document.createElement('canvas');
+    expCanvas.width = ew;
+    expCanvas.height = eh;
+    const ectx = expCanvas.getContext('2d', { alpha: false });
+
+    const outStream = expCanvas.captureStream(30);
+    let hasAudio = false;
+    if (!state.vidExportFast) {
+      hasAudio = attachVideoAudioTrack(srcVideo, outStream);
+    }
+
+    // 首帧防黑屏：seek 到 0.01s 并等待 seeked 解码完成后再绘制首帧并启动编码
+    srcVideo.pause();
+    srcVideo.muted = state.vidExportFast;
+    srcVideo.playbackRate = state.vidExportFast ? 2.0 : 1.0;
+
+    await new Promise((resolve) => {
+      const onSeek = () => {
+        srcVideo.removeEventListener('seeked', onSeek);
+        resolve();
+      };
+      srcVideo.addEventListener('seeked', onSeek);
+      srcVideo.currentTime = 0.01;
+    });
+
+    ectx.drawImage(srcVideo, 0, 0, ew, eh);
+    drawWatermarkOnContext(ectx, ew, eh, new Date(state.baseEpochMs));
+
+    const mime = pickRecorderMime();
+    const opts = {
+      videoBitsPerSecond: VIDEO_BITRATE_EXPORT,
+      audioBitsPerSecond: AUDIO_BITRATE
+    };
+    if (mime) opts.mimeType = mime;
+
+    let recorder;
+    try {
+      recorder = new MediaRecorder(outStream, opts);
+    } catch {
+      recorder = new MediaRecorder(outStream);
+    }
+
+    const chunks = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    const finished = new Promise((resolve) => {
+      recorder.onstop = () => {
+        const actualMime = recorder.mimeType || mime || 'video/mp4';
+        const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
+        resolve({ blob: new Blob(chunks, { type: actualMime }), ext });
+      };
+    });
+
+    recorder.start(200);
+    $('exportStatus').textContent = state.vidExportFast
+      ? `2x 极速烧录中 (${ew}×${eh} · 14 Mbps)...`
+      : `1x ${hasAudio ? '原声保留' : '画面'}烧录中 (${ew}×${eh} · 14 Mbps)...`;
+
+    const dur = srcVideo.duration || 1;
+    let rafId = null;
+    function pump() {
+      if (srcVideo.ended || !state.isExporting) return;
+      ectx.drawImage(srcVideo, 0, 0, ew, eh);
+      const frameDate = new Date(
+        state.baseEpochMs + (state.dynamicTime ? Math.floor(srcVideo.currentTime * 1000) : 0)
+      );
+      drawWatermarkOnContext(ectx, ew, eh, frameDate);
+      const pct = Math.min(99, Math.round((srcVideo.currentTime / dur) * 100));
+      $('exportFill').style.width = `${pct}%`;
+      $('exportPct').textContent = `${pct}%`;
+      rafId = requestAnimationFrame(pump);
+    }
+
+    srcVideo.onended = () => {
+      cancelAnimationFrame(rafId);
+      ectx.drawImage(srcVideo, 0, 0, ew, eh);
+      const endDate = new Date(state.baseEpochMs + (state.dynamicTime ? Math.floor(dur * 1000) : 0));
+      drawWatermarkOnContext(ectx, ew, eh, endDate);
+      setTimeout(() => {
+        if (recorder.state !== 'inactive') recorder.stop();
+      }, 180);
+    };
+
+    try {
+      await srcVideo.play();
+      pump();
+      const { blob, ext } = await finished;
+      state.isExporting = false;
+      srcVideo.playbackRate = 1.0;
+      srcVideo.muted = false;
+      const p = formatDateParts(new Date(state.baseEpochMs));
+      openResultModal(
+        'video',
+        blob,
+        `水印视频_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.${ext}`,
+        '高清视频烧录完成'
+      );
+    } catch (err) {
+      state.isExporting = false;
+      showToast('导出中断：' + err.message);
+      modal.classList.remove('show');
+    }
+  }
+
+  function loadPhotoFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          state.photos.push({ name: file.name, img, url: reader.result });
+          state.photoIdx = state.photos.length - 1;
+          renderPhotoStrip();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    showToast(`已导入 ${files.length} 张照片`);
+  }
+
+  function renderPhotoStrip() {
+    const strip = $('photoStrip');
+    if (!state.photos.length) {
+      strip.style.display = 'none';
+      return;
+    }
+    strip.style.display = 'flex';
+    strip.innerHTML = '';
+    state.photos.forEach((p, idx) => {
+      const im = document.createElement('img');
+      im.src = p.url;
+      im.className = 'thumb' + (idx === state.photoIdx ? ' active' : '');
+      im.onclick = () => {
+        state.photoIdx = idx;
+        renderPhotoStrip();
+      };
+      strip.appendChild(im);
+    });
+  }
+
+  async function exportAllPhotos() {
+    if (!state.photos.length) {
+      showToast('请先导入照片');
+      return;
+    }
+    const stepMin = parseInt($('inpBatchStep').value || '0', 10);
+    if (state.photos.length === 1) {
+      const p = state.photos[0];
+      const off = document.createElement('canvas');
+      off.width = p.img.width;
+      off.height = p.img.height;
+      const octx = off.getContext('2d');
+      octx.drawImage(p.img, 0, 0);
+      drawWatermarkOnContext(octx, off.width, off.height, new Date(state.baseEpochMs));
+      off.toBlob(
+        (blob) => {
+          const d = formatDateParts(new Date(state.baseEpochMs));
+          openResultModal(
+            'image',
+            blob,
+            `水印图_${d.dateStr.replace(/-/g, '')}_${d.h}${d.m}.jpg`,
+            '原分辨率无损水印图已生成'
+          );
+        },
+        'image/jpeg',
+        0.96
+      );
+      return;
+    }
+    for (let i = 0; i < state.photos.length; i++) {
+      const p = state.photos[i];
+      const off = document.createElement('canvas');
+      off.width = p.img.width;
+      off.height = p.img.height;
+      const octx = off.getContext('2d');
+      octx.drawImage(p.img, 0, 0);
+      const dt = new Date(state.baseEpochMs + i * stepMin * 60 * 1000);
+      drawWatermarkOnContext(octx, off.width, off.height, dt);
+      await new Promise((res) =>
+        off.toBlob(
+          async (b) => {
+            if (b) {
+              await YinjiApp.native.saveBlobToGallery(b, `批量水印_${i + 1}.jpg`, 'image', { silent: true });
+            }
+            res();
+          },
+          'image/jpeg',
+          0.95
+        )
+      );
+    }
+    showToast(
+      YinjiApp.native.isNative()
+        ? `✅ 已将 ${state.photos.length} 张水印照直接写入系统相册`
+        : `已完成 ${state.photos.length} 张批量导出`
+    );
+  }
+
+  function makeCollage() {
+    if (state.photos.length < 2) {
+      showToast('拼图至少需要导入 2 张照片');
+      return;
+    }
+    const cols = state.photos.length <= 4 ? 2 : 3;
+    const rows = Math.ceil(state.photos.length / cols);
+    const cellW = 720;
+    const cellH = 720;
+    const gap = 18;
+    const headerH = 110;
+    const W = cols * cellW + (cols + 1) * gap;
+    const H = headerH + rows * cellH + (rows + 1) * gap;
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const cx = c.getContext('2d');
+    cx.fillStyle = '#0f172a';
+    cx.fillRect(0, 0, W, H);
+
+    cx.fillStyle = '#ffffff';
+    cx.font = '800 40px -apple-system, "PingFang SC", sans-serif';
+    cx.fillText($('inpCollageTitle').value || '现场工作汇报拼图', gap, 54);
+    const dp = formatDateParts(new Date(state.baseEpochMs));
+    cx.fillStyle = '#94a3b8';
+    cx.font = '500 22px -apple-system, "PingFang SC", sans-serif';
+    cx.fillText(`${dp.dateStr} ${dp.wk} · ${state.location} · 共 ${state.photos.length} 张`, gap, 92);
+
+    const stepMin = parseInt($('inpBatchStep').value || '0', 10);
+    state.photos.forEach((p, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const x = gap + col * (cellW + gap);
+      const y = headerH + gap + row * (cellH + gap);
+
+      const sub = document.createElement('canvas');
+      sub.width = cellW;
+      sub.height = cellH;
+      const sc = sub.getContext('2d');
+      const ir = p.img.width / p.img.height;
+      let dw = cellW;
+      let dh = cellH;
+      let dx = 0;
+      let dy = 0;
+      if (ir > 1) {
+        dw = cellH * ir;
+        dx = (cellW - dw) / 2;
+      } else {
+        dh = cellW / ir;
+        dy = (cellH - dh) / 2;
+      }
+      sc.drawImage(p.img, dx, dy, dw, dh);
+      drawWatermarkOnContext(sc, cellW, cellH, new Date(state.baseEpochMs + idx * stepMin * 60 * 1000));
+      cx.drawImage(sub, x, y);
+    });
+
+    c.toBlob(
+      (blob) => {
+        openResultModal('image', blob, `汇报拼图_${dp.dateStr.replace(/-/g, '')}.jpg`, '高清汇报拼图已生成');
+      },
+      'image/jpeg',
+      0.95
+    );
+  }
+
+  function openResultModal(type, blob, fileName, title) {
+    state.lastBlob = blob;
+    state.lastFileName = fileName;
+    state.lastMediaType = type;
+    const modal = $('exportModal');
+    modal.classList.add('show');
+    $('exportTitle').textContent = title;
+    $('exportProgressArea').style.display = 'none';
+    $('exportResultArea').style.display = 'flex';
+
+    const btnSave = $('btnShareResult');
+    const btnShare = $('btnDownloadResult');
+    if (YinjiApp.native && YinjiApp.native.setSaveStatus) {
+      YinjiApp.native.setSaveStatus('', '');
+    }
+    if (btnSave) {
+      btnSave.textContent = YinjiApp.native.isNative() ? '📲 保存到手机相册' : '💾 保存 / 下载';
+    }
+    if (btnShare) {
+      btnShare.textContent = YinjiApp.native.isNative() ? '📤 分享到微信/其他' : '⬇️ 直接下载文件';
+    }
+
+    const url = URL.createObjectURL(blob);
+    const rv = $('resultVideo');
+    const ri = $('resultImg');
+    if (type === 'video') {
+      ri.style.display = 'none';
+      rv.style.display = 'block';
+      rv.src = url;
+    } else {
+      rv.style.display = 'none';
+      rv.pause();
+      ri.style.display = 'block';
+      ri.src = url;
+    }
+  }
+
+  function triggerDownload(blob, fileName) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function shareOrSaveResult() {
+    if (!state.lastBlob) return;
+    await YinjiApp.native.saveBlobToGallery(
+      state.lastBlob,
+      state.lastFileName,
+      state.lastMediaType || 'image',
+      { silent: false }
+    );
+  }
+
+  YinjiApp.media = {
+    startCamera,
+    stopCamera,
+    startLiveRecording,
+    stopLiveRecording,
+    snapLivePhoto,
+    loadVideoFile,
+    exportWatermarkedVideo,
+    loadPhotoFiles,
+    renderPhotoStrip,
+    exportAllPhotos,
+    makeCollage,
+    openResultModal,
+    triggerDownload,
+    shareOrSaveResult
+  };
+})(window);

@@ -1,0 +1,20 @@
+# Cloudflare Pages 缓存与跨域策略（确保手机热更新实时生效，不被边缘缓存命中旧版）
+/version.json
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+  Pragma: no-cache
+  Access-Control-Allow-Origin: *
+
+/
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/index.html
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+
+/js/*
+  Cache-Control: no-cache, must-revalidate, max-age=0
+
+/css/*
+  Cache-Control: no-cache, must-revalidate, max-age=0
+
+/assets/fonts/*
+  Cache-Control: public, max-age=31536000, immutable

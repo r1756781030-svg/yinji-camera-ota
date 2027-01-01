@@ -1,0 +1,13 @@
+{
+  "version": "1.3.1",
+  "build": 2027010104,
+  "releaseDate": "2027-01-01",
+  "minNativeVersion": "1.3.1",
+  "forceUpdate": false,
+  "channel": "stable",
+  "notes": [
+    "内置专属 GitHub Pages 云端热更新服务 (https://r1756781030-svg.github.io/yinji-camera-ota)",
+    "开启 Capacitor 远程热更新壳 + 本地离线兜底（有网实时秒收新版，无网自动回退离线内置版）",
+    "包含 v1.3 原生分片 MediaStore 相册直存、4 源中文地址逆地理编码与本地 DIN 字体"
+  ]
+}
