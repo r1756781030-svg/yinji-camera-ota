@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon.svg" />
   <title>印记水印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010112" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010113" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -64,7 +64,10 @@
       <div class="shutter-flash" id="shutterFlash"></div>
 
       <div class="stage-float-top">
-        <div class="rec-badge" id="recBadge"><span class="rec-dot"></span><span id="recTimer">REC 00:00</span></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div class="rec-badge" id="recBadge"><span class="rec-dot"></span><span id="recTimer">REC 00:00</span></div>
+          <span class="float-chip" id="camEngineBadge" style="display:none;font-size:11px;padding:3px 9px;"></span>
+        </div>
         <button class="float-chip" id="btnImportLocalVideo" style="display:inline-flex;">📂 导入视频加水印</button>
         <button class="float-chip" id="btnBackToLive" style="display:none;">📹 返回实拍取景</button>
       </div>
@@ -361,7 +364,7 @@
       <div class="set-ota-box" id="otaSection">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:14px;color:#111827;">🚀 云端实时热更新</strong>
-          <span id="lblCurrentVersion" style="font-size:12px;color:#2563eb;font-weight:700;">v2.0.0</span>
+          <span id="lblCurrentVersion" style="font-size:12px;color:#2563eb;font-weight:700;">v2.0.1</span>
         </div>
         <div id="lblRuntimeEnv" style="font-size:12px;color:#0e9f8b;font-weight:600;">运行环境检测中...</div>
         <div id="lblUpdateStatus" style="font-size:12px;color:#6b7280;">正在检测云端版本...</div>
@@ -651,16 +654,16 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010112"></script>
-  <script src="./js/state.js?v=2027010112"></script>
-  <script src="./js/time-engine.js?v=2027010112"></script>
-  <script src="./js/settings.js?v=2027010112"></script>
-  <script src="./js/watermark.js?v=2027010112"></script>
-  <script src="./js/native-bridge.js?v=2027010112"></script>
-  <script src="./js/mp4-muxer.js?v=2027010112"></script>
-  <script src="./js/mp4-recorder.js?v=2027010112"></script>
-  <script src="./js/media.js?v=2027010112"></script>
-  <script src="./js/updater.js?v=2027010112"></script>
-  <script src="./js/app.js?v=2027010112"></script>
+  <script src="./js/config.js?v=2027010113"></script>
+  <script src="./js/state.js?v=2027010113"></script>
+  <script src="./js/time-engine.js?v=2027010113"></script>
+  <script src="./js/settings.js?v=2027010113"></script>
+  <script src="./js/watermark.js?v=2027010113"></script>
+  <script src="./js/native-bridge.js?v=2027010113"></script>
+  <script src="./js/mp4-muxer.js?v=2027010113"></script>
+  <script src="./js/mp4-recorder.js?v=2027010113"></script>
+  <script src="./js/media.js?v=2027010113"></script>
+  <script src="./js/updater.js?v=2027010113"></script>
+  <script src="./js/app.js?v=2027010113"></script>
 </body>
 </html>

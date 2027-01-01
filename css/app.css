@@ -49,11 +49,12 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 button { cursor: pointer; border: none; background: none; padding: 0; }
 button:active { opacity: 0.82; transform: scale(0.96); }
 
-/* 当 Android 原生 CameraX 硬件预览启用时，让取景框区域 100% 透底显示底层原生镜头 */
-body.native-cam-active,
-body.native-cam-active .camera-app,
-body.native-cam-active .stage-viewport,
-body.native-cam-active #mainCanvas {
+/* 当 Android 原生 CameraX 硬件预览启用时，html 与取景框链路必须 100% 透底 */
+html.native-cam-active,
+html.native-cam-active body,
+html.native-cam-active .camera-app,
+html.native-cam-active .stage-viewport,
+html.native-cam-active #mainCanvas {
   background: transparent !important;
 }
 
