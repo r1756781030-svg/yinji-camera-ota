@@ -5,15 +5,15 @@
 
   // 当前前端版本元数据（每次热更新发布时由 scripts/bump-version.js 与 version.json 同步更新）
   YinjiApp.config = {
-    APP_VERSION: '1.5.0',
-    APP_BUILD: 2027010108,
+    APP_VERSION: '1.5.1',
+    APP_BUILD: 2027010109,
     RELEASE_DATE: '2027-01-01',
     // 默认云端热更新托管域名（已自动绑定您的 GitHub Pages 热更新分发站）
     DEFAULT_HOT_UPDATE_URL: 'https://r1756781030-svg.github.io/yinji-camera-ota',
     CHECK_THROTTLE_MS: 30000,
     CHECK_TIMEOUT_MS: 4500,
-    VIDEO_BITRATE_LIVE: 14000000,
-    VIDEO_BITRATE_EXPORT: 14000000,
+    VIDEO_BITRATE_LIVE: 10000000,
+    VIDEO_BITRATE_EXPORT: 12000000,
     AUDIO_BITRATE: 128000,
     STORAGE_KEYS: {
       PRESETS: 'yinji_wm_presets_v1',

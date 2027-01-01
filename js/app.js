@@ -131,15 +131,16 @@
       const rw = (shell && shell.clientWidth) || 390;
       const rh = (shell && shell.clientHeight) || 640;
       cw = 720;
-      ch = Math.max(460, Math.round(cw * (rh / rw)));
+      // 强制偶数高度，严格满足安卓 H.264 YUV420 硬件编码规范
+      ch = Math.max(460, Math.round((cw * (rh / rw)) / 2) * 2);
       if (state.camReady && camVideo.videoWidth > 0) src = camVideo;
     } else if (state.mode === 'video') {
       if (state.vidLoaded && srcVideo.videoWidth > 0) {
         src = srcVideo;
         const maxEdge = 1280;
         const r = Math.min(1, maxEdge / Math.max(srcVideo.videoWidth, srcVideo.videoHeight));
-        cw = Math.max(360, Math.round(srcVideo.videoWidth * r));
-        ch = Math.max(360, Math.round(srcVideo.videoHeight * r));
+        cw = Math.max(360, Math.round((srcVideo.videoWidth * r) / 2) * 2);
+        ch = Math.max(360, Math.round((srcVideo.videoHeight * r) / 2) * 2);
       }
     } else if (state.mode === 'photo') {
       const p = state.photos[state.photoIdx];

@@ -75,13 +75,13 @@
   }
 
   /**
-   * 优先选择 iOS / Android 通用性最好的 H.264 + AAC MP4 编码，确保直接写入相册可播放
+   * 优先选择支持 1080p 高码率的 H.264 High Profile Level 4.0 + AAC 标准 MP4 编码，
+   * 避免 Level 3.0 (avc1.42E01E) 在竖屏高码率下触发安卓硬编码异常
    */
   function pickRecorderMime() {
     const types = [
-      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
       'video/mp4;codecs=avc1.640028,mp4a.40.2',
-      'video/mp4;codecs=avc1.42E01E',
+      'video/mp4;codecs=avc1.4d4028,mp4a.40.2',
       'video/mp4',
       'video/webm;codecs=vp8,opus',
       'video/webm;codecs=vp9,opus',
@@ -91,6 +91,29 @@
       if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) return t;
     }
     return '';
+  }
+
+  /**
+   * 关键修复：将安卓麦克风原始音轨通过 WebAudio 重新生成从 0.000s 起算的音轨！
+   * 彻底杜绝 Android HAL 开机时钟（如 419:57:08）与画布 0s 时钟错位导致的黑屏/400小时时长异常。
+   */
+  function createZeroBasedMicStream(camStream) {
+    if (!camStream) return null;
+    const rawTracks = camStream.getAudioTracks();
+    if (!rawTracks || !rawTracks.length) return null;
+    try {
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx) return null;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const audioOnly = new MediaStream(rawTracks);
+      const src = ctx.createMediaStreamSource(audioOnly);
+      const dest = ctx.createMediaStreamDestination();
+      src.connect(dest);
+      return { ctx, stream: dest.stream };
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -146,11 +169,22 @@
       return;
     }
     const mainCanvas = $('mainCanvas');
+    // 确保画布尺寸严格为偶数，满足 H.264 YUV420 硬编码要求
+    if (mainCanvas.width % 2 !== 0) mainCanvas.width = Math.floor(mainCanvas.width / 2) * 2;
+    if (mainCanvas.height % 2 !== 0) mainCanvas.height = Math.floor(mainCanvas.height / 2) * 2;
+
     const mime = pickRecorderMime();
     const canvasStream = mainCanvas.captureStream(30);
-    if (state.camStream) {
-      state.camStream.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
+
+    // 通过 WebAudio 重置麦克风音轨时间戳从 0.0s 起算，彻底解决 419 小时时长黑屏问题
+    if (state.recAudioBridge && state.recAudioBridge.ctx) {
+      state.recAudioBridge.ctx.close().catch(() => {});
     }
+    state.recAudioBridge = createZeroBasedMicStream(state.camStream);
+    if (state.recAudioBridge && state.recAudioBridge.stream) {
+      state.recAudioBridge.stream.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
+    }
+
     state.recChunks = [];
     const opts = {
       videoBitsPerSecond: VIDEO_BITRATE_LIVE,
@@ -167,6 +201,10 @@
       if (ev.data && ev.data.size > 0) state.recChunks.push(ev.data);
     };
     state.mediaRecorder.onstop = () => {
+      if (state.recAudioBridge && state.recAudioBridge.ctx) {
+        state.recAudioBridge.ctx.close().catch(() => {});
+        state.recAudioBridge = null;
+      }
       const actualMime = state.mediaRecorder.mimeType || mime || 'video/mp4';
       const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(state.recChunks, { type: actualMime });
@@ -182,6 +220,7 @@
         openResultModal('video', blob, fname, '实拍水印视频已生成');
       }
     };
+
     // VIP 功能：同步录制无水印原视频（保存无水印视频开关开启时）
     const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
     state.rawRecorder = null;
@@ -198,16 +237,18 @@
           const rBlob = new Blob(state.rawChunks, { type: rMime });
           YinjiApp.native.saveBlobToGallery(rBlob, `原视频_${Date.now()}.${rExt}`, 'video', { silent: true });
         };
-        state.rawRecorder.start(250);
+        state.rawRecorder.start();
       } catch {}
     }
-    state.mediaRecorder.start(250);
+
+    // 关键修复：不传 timeslice（去掉 250），强制输出完整标准 MP4 (moov 索引)，国产手机相册 100% 正常播放！
+    state.mediaRecorder.start();
     state.isRecording = true;
     state.recStartMs = Date.now();
     $('recBadge').classList.add('show');
     const shutter = $('btnMainShutter');
     if (shutter) shutter.classList.add('recording');
-    showToast('开始录像（14 Mbps）！录中点「改时间」可实时热改水印');
+    showToast('开始录像！录中点「改时间」可实时热改水印');
   }
 
   function stopLiveRecording() {
@@ -417,10 +458,11 @@
       };
     });
 
-    recorder.start(200);
+    // 不传 timeslice，写出完整标准可寻址 MP4 文件头
+    recorder.start();
     $('exportStatus').textContent = state.vidExportFast
-      ? `2x 极速烧录中 (${ew}×${eh} · 14 Mbps)...`
-      : `1x ${hasAudio ? '原声保留' : '画面'}烧录中 (${ew}×${eh} · 14 Mbps)...`;
+      ? `2x 极速烧录中 (${ew}×${eh} · 12 Mbps)...`
+      : `1x ${hasAudio ? '原声保留' : '画面'}烧录中 (${ew}×${eh} · 12 Mbps)...`;
 
     const dur = srcVideo.duration || 1;
     let rafId = null;
