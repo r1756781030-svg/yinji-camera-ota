@@ -122,7 +122,7 @@
   function measureTemplate(c, u, p) {
     if (state.template === 'classic' || state.template === 'minimal') {
       const tm = measureClassicTime(c, u, p);
-      const secBoxW = state.secStyle === 'box' || state.secStyle === 'solid' ? 35 * u : 0;
+      const secBoxW = state.secStyle === 'box' || state.secStyle === 'border' || state.secStyle === 'solid' ? 35 * u : 0;
       const metaF = Math.round(21.5 * u);
       c.font = `600 ${metaF}px ${FONT_SANS}`;
       const line1W = c.measureText(p.dateStr).width;
@@ -188,26 +188,37 @@
 
       let cursorX = b.tm.totalW + 7 * u;
 
-      // 动态走秒细框 [45]
-      if (state.secStyle === 'box' || state.secStyle === 'solid') {
-        const bw = 27 * u;
-        const bh = 24 * u;
+      // 动态走秒细框 [34]（默认 1:1 复刻原版柔和灰底圆角，保留白框与暗底可选）
+      if (state.secStyle === 'box' || state.secStyle === 'border' || state.secStyle === 'solid') {
+        const bw = 29 * u;
+        const bh = 25 * u;
         const by = baseLineY - bh - 1.5 * u;
         clearShadow(c);
-        roundRect(c, cursorX, by, bw, bh, 4 * u);
-        c.fillStyle = state.secStyle === 'solid' ? 'rgba(11, 18, 32, 0.84)' : 'rgba(0, 0, 0, 0.30)';
-        c.fill();
-        c.lineWidth = 1.5 * u;
-        c.strokeStyle = 'rgba(255,255,255,0.94)';
-        c.stroke();
+        roundRect(c, cursorX, by, bw, bh, 4.5 * u);
+        if (state.secStyle === 'box') {
+          c.fillStyle = 'rgba(110, 110, 116, 0.72)';
+          c.fill();
+        } else if (state.secStyle === 'solid') {
+          c.fillStyle = 'rgba(11, 18, 32, 0.86)';
+          c.fill();
+          c.lineWidth = 1.4 * u;
+          c.strokeStyle = 'rgba(255,255,255,0.92)';
+          c.stroke();
+        } else {
+          c.fillStyle = 'rgba(0, 0, 0, 0.28)';
+          c.fill();
+          c.lineWidth = 1.5 * u;
+          c.strokeStyle = 'rgba(255,255,255,0.94)';
+          c.stroke();
+        }
 
         c.fillStyle = '#ffffff';
-        c.font = `600 ${Math.round(16.5 * u)}px ${FONT_DIN}`;
+        c.font = `600 ${Math.round(17 * u)}px ${FONT_DIN}`;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.fillText(p.s, cursorX + bw / 2, by + bh / 2 + 0.6 * u);
         c.textAlign = 'left';
-        cursorX += bw + 10 * u;
+        cursorX += bw + 11 * u;
       } else {
         cursorX += 8 * u;
       }

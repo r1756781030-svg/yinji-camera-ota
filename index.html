@@ -4,162 +4,249 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="印记水印相机" />
-  <meta name="theme-color" content="#0b0f19" />
+  <meta name="theme-color" content="#ffffff" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon.svg" />
-  <title>印记水印相机 Pro · 实时热更新版</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010104" />
+  <title>印记水印相机</title>
+  <link rel="stylesheet" href="./css/app.css?v=2027010105" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
 
-  <header class="topbar">
-    <div class="brand-row">
-      <div class="brand">
-        <div class="brand-icon">📷</div>
-        <span>印记水印相机</span>
-        <span class="badge-pro">PRO</span>
-      </div>
-      <div class="brand-actions">
-        <button class="ver-pill" id="btnVersionPill" title="点击检查热更新">v1.3.1<span class="ver-dot"></span></button>
-        <button class="pill-btn" id="btnQuickSavePreset">💾 存预设</button>
-      </div>
-    </div>
-    <nav class="mode-tabs">
-      <button class="mode-tab active" data-mode="camera">📹 实拍相机</button>
-      <button class="mode-tab" data-mode="video">🎬 视频水印</button>
-      <button class="mode-tab" data-mode="photo">🖼️ 图片/拼图</button>
-    </nav>
-  </header>
+  <div class="camera-app">
+    <!-- 1. 顶部纯白工具栏（1:1 复刻今日水印相机） -->
+    <header class="cam-topbar">
+      <button class="top-icon-btn" id="btnOpenMenu" aria-label="菜单与预设">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <line x1="4" y1="6" x2="20" y2="6" />
+          <line x1="4" y1="12" x2="17" y2="12" />
+          <line x1="4" y1="18" x2="14" y2="18" />
+        </svg>
+        <span class="top-badge-dot" id="menuBadgeDot">1</span>
+      </button>
 
-  <main class="app-wrap">
-    <!-- 预览画布区域 -->
-    <section class="stage-card">
-      <div class="canvas-shell" id="canvasShell">
-        <canvas id="mainCanvas"></canvas>
+      <button class="top-icon-btn" id="btnFlashToggle" aria-label="闪光灯/补光">
+        <svg id="svgFlash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2" />
+          <line id="flashSlash" x1="3" y1="3" x2="21" y2="21" stroke-width="2.2" />
+        </svg>
+      </button>
+
+      <button class="verify-pill" id="btnTopVerify">
+        <span class="verify-shield">验</span>
+        <span>照片验真</span>
+        <span style="font-weight:500;">&gt;</span>
+      </button>
+
+      <button class="vip-btn" id="btnVersionPill" title="高级设置与热更新">
+        VIP<span class="vip-ver-dot"></span>
+      </button>
+
+      <button class="top-icon-btn" id="btnFlipCam" aria-label="切换前后镜头">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 7h-3.2l-1.6-2H8.8L7.2 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+          <path d="M9.5 13a2.8 2.8 0 0 1 4.6-2.1" />
+          <path d="M14.5 13a2.8 2.8 0 0 1-4.6 2.1" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- 2. 中间全屏沉浸式取景器 -->
+    <main class="stage-viewport" id="canvasShell">
+      <canvas id="mainCanvas"></canvas>
+
+      <!-- 顶部悬浮：录像红点计时 / 视频模式快捷导入本地视频 -->
+      <div class="stage-float-top">
         <div class="rec-badge" id="recBadge"><span class="rec-dot"></span><span id="recTimer">REC 00:00</span></div>
-        <div class="stage-top-tools">
-          <button class="pill-btn" id="btnZoom">🔍 2x</button>
-          <button class="pill-btn" id="btnGuide">📐 边距</button>
+        <button class="float-chip" id="btnImportLocalVideo" style="display:inline-flex;">📂 导入视频加水印</button>
+        <button class="float-chip" id="btnBackToLive" style="display:none;">📹 返回实拍取景</button>
+      </div>
+
+      <!-- 右侧悬浮：2x / 1x / 广角画幅 + 实时定位圆标 -->
+      <aside class="right-rail" id="rightRail">
+        <button class="rail-circle" id="btnZoom2x">2</button>
+        <button class="rail-circle active" id="btnZoom1x">1x</button>
+        <button class="rail-circle" id="btnCamRatio">广角</button>
+        <button class="rail-locate" id="btnQuickLocate" aria-label="一键实时定位" title="一键更新当前位置">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="7" />
+            <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+            <line x1="12" y1="2" x2="12" y2="5" />
+            <line x1="12" y1="19" x2="12" y2="22" />
+            <line x1="2" y1="12" x2="5" y2="12" />
+            <line x1="19" y1="12" x2="22" y2="12" />
+          </svg>
+        </button>
+      </aside>
+
+      <!-- 摄像头未开启兜底提示 -->
+      <div class="camera-fallback" id="camFallback">
+        <div style="font-size:34px;">📷</div>
+        <div style="font-weight:700;font-size:16px;" id="camFallbackTitle">等待开启手机摄像头</div>
+        <div style="font-size:12px;color:#cbd5e1;max-width:290px;" id="camFallbackMsg">
+          请允许摄像头与麦克风权限即可进入全屏实拍，也可直接导入相册照片/视频加水印。
         </div>
-        <div class="camera-fallback" id="camFallback">
-          <div style="font-size:32px;">📷</div>
-          <div style="font-weight:700;font-size:15px;" id="camFallbackTitle">等待开启手机摄像头</div>
-          <div style="font-size:12px;color:var(--muted);max-width:300px;" id="camFallbackMsg">
-            安装为原生 App 或在 Safari HTTPS 打开后即可实时取景录像（支持录中改时间）。
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px;">
+          <button class="btn btn-primary" id="btnRetryCam">开启实时摄像头</button>
+          <button class="btn btn-ghost" id="btnNativePhoto">📸 系统原相机</button>
+        </div>
+      </div>
+
+      <!-- 底部悬浮控制层（半透明双栏条 + 快门行） -->
+      <section class="hud-bottom">
+        <!-- 导入本地视频时的片头/当前/片尾进度条 -->
+        <div class="video-hud-bar" id="videoBar">
+          <div class="pano-grid">
+            <div class="pano-box"><small>🟢 片头</small><strong id="panoStart">--:--:--</strong></div>
+            <div class="pano-box"><small>🔵 当前</small><strong id="panoCurr">--:--:--</strong></div>
+            <div class="pano-box"><small>🟠 片尾</small><strong id="panoEnd">--:--:--</strong></div>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px;">
-            <button class="btn btn-primary" id="btnRetryCam">开启实时摄像头</button>
-            <button class="btn btn-ghost" id="btnNativeRec">📹 调用系统原相机录像</button>
-            <button class="btn btn-ghost" id="btnNativePhoto">📸 调用系统原相机拍照</button>
+          <div class="range-row">
+            <span style="font-size:11px;color:#cbd5e1;min-width:34px;" id="vidCurSec">0.0s</span>
+            <input type="range" id="vidSeek" min="0" max="10" step="0.05" value="0" />
+            <span style="font-size:11px;color:#cbd5e1;min-width:34px;text-align:right;" id="vidDurSec">0.0s</span>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <div class="mini-btns">
+              <button class="mini-btn" id="btnVidPlay">▶ 播放</button>
+              <button class="mini-btn" id="btnJumpStart">片头</button>
+              <button class="mini-btn" id="btnJumpBack">-1s</button>
+              <button class="mini-btn" id="btnJumpFwd">+1s</button>
+              <button class="mini-btn" id="btnJumpEnd">片尾</button>
+              <button class="mini-btn" id="btnExportSpeed">🔊 1x原声</button>
+            </div>
+            <button class="btn btn-primary" id="btnExportVideo" style="padding:6px 12px;font-size:12px;">⚡ 烧录导出</button>
           </div>
         </div>
-      </div>
 
-      <!-- 常驻快捷改时间条 -->
-      <div class="time-dock">
-        <div class="time-dock-info">
-          <span class="time-dock-label" id="timeDockMode">⏱️ 动态走秒 · 录中也可随时修改</span>
-          <span class="time-dock-val" id="timeDockVal">2027-01-01 17:38:00 星期五</span>
+        <!-- 照片编辑/拼图模式缩略图与导出栏 -->
+        <div class="photo-hud-bar" id="photoBar">
+          <div id="photoStrip" class="photo-strip" style="display:none;"></div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-ghost" id="btnPickPhotos" style="padding:8px 10px;font-size:12px;">📂 选照片</button>
+            <button class="btn btn-primary btn-full" id="btnExportPhotos" style="padding:8px 10px;font-size:12px;">💾 导出水印图</button>
+            <button class="btn btn-green" id="btnMakeCollage" style="padding:8px 10px;font-size:12px;">🧩 生成拼图</button>
+          </div>
         </div>
-        <button class="btn-amber" id="btnOpenTimeModal">🕒 改时间</button>
-      </div>
 
-      <!-- 视频片头/当前/片尾全景校验与进度条 -->
-      <div class="video-bar" id="videoBar">
-        <div class="pano-grid">
-          <div class="pano-box"><small>🟢 片头水印时间</small><strong id="panoStart">--:--:--</strong></div>
-          <div class="pano-box" style="border-color:rgba(59,130,246,0.5);"><small>🔵 当前预览时间</small><strong id="panoCurr">--:--:--</strong></div>
-          <div class="pano-box"><small>🟠 片尾水印时间</small><strong id="panoEnd">--:--:--</strong></div>
+        <!-- 半透明双栏快捷栏（对标原版悬浮黑条：左侧一键改时间，右侧一键改地点/内容） -->
+        <div class="hud-quick-strip">
+          <button class="hud-quick-btn" id="btnOpenTimeModal">
+            <span class="dot-live"></span>
+            <span id="timeDockVal">21:19:34 改时间</span>
+            <span>&gt;</span>
+          </button>
+          <div class="hud-quick-sep"></div>
+          <button class="hud-quick-btn" id="btnQuickContent">
+            <span>📍 改地点/模板内容</span>
+          </button>
         </div>
-        <div class="range-row">
-          <span style="font-size:11px;color:var(--muted);min-width:38px;" id="vidCurSec">0.0s</span>
-          <input type="range" id="vidSeek" min="0" max="10" step="0.05" value="0" />
-          <span style="font-size:11px;color:var(--muted);min-width:38px;text-align:right;" id="vidDurSec">0.0s</span>
+
+        <!-- 快门主操作行（左相册缩略图 + 中超大快门 + 右「印」水印） -->
+        <div class="shutter-row">
+          <div class="shutter-left">
+            <button class="album-thumb-btn" id="btnAlbumEntry" aria-label="导入相册或查看成片">
+              <img id="lastThumbImg" alt="" />
+              <span id="lastThumbPlaceholder">🖼️</span>
+            </button>
+          </div>
+
+          <button class="shutter-btn" id="btnMainShutter" aria-label="快门">
+            <span class="shutter-core"></span>
+          </button>
+
+          <div class="shutter-right">
+            <button class="wm-entry-btn" id="btnOpenWmDrawer">
+              <span class="wm-stamp-box">印</span>
+              <span class="wm-entry-label">水印</span>
+            </button>
+          </div>
         </div>
-        <div class="mini-btns">
-          <button class="mini-btn" id="btnVidPlay">▶ 播放/暂停</button>
-          <button class="mini-btn" id="btnJumpStart">片头</button>
-          <button class="mini-btn" id="btnJumpBack">-1s</button>
-          <button class="mini-btn" id="btnJumpFwd">+1s</button>
-          <button class="mini-btn" id="btnJumpMid">片中</button>
-          <button class="mini-btn" id="btnJumpEnd">片尾</button>
-        </div>
-      </div>
+      </section>
+    </main>
 
-      <!-- 实拍操作栏 -->
-      <div class="action-bar" id="barCamera">
-        <button class="btn btn-ghost" id="btnFlipCam">🔄 切换镜头</button>
-        <button class="btn btn-ghost" id="btnCamRatio">📐 9:16</button>
-        <button class="btn btn-primary btn-full" id="btnSnapPhoto">📸 拍水印照</button>
-        <button class="btn btn-danger btn-full" id="btnToggleRec">⏺ 开始录水印</button>
-      </div>
+    <!-- 3. 底部纯白四栏导航（1:1 复刻：照片编辑 | 视频 | 照片 | 拼图汇报） -->
+    <nav class="cam-bottombar">
+      <button class="bottom-tab" data-nav="photoEdit">
+        <span>照片编辑</span>
+        <span class="bottom-tab-dot"></span>
+      </button>
+      <button class="bottom-tab active" data-nav="videoCam">
+        <span>视频</span>
+        <span class="bottom-tab-dot"></span>
+      </button>
+      <button class="bottom-tab" data-nav="photoCam">
+        <span>照片</span>
+        <span class="bottom-tab-dot"></span>
+      </button>
+      <button class="bottom-tab tab-collage" data-nav="collage">
+        <span>拼图汇报</span>
+        <span class="bottom-tab-dot"></span>
+      </button>
+    </nav>
+  </div>
 
-      <!-- 视频操作栏 -->
-      <div class="action-bar" id="barVideo" style="display:none;">
-        <button class="btn btn-ghost" id="btnPickVideo">📂 导入本地视频</button>
-        <button class="btn btn-ghost" id="btnExportSpeed">🔊 原声 1x</button>
-        <button class="btn btn-primary btn-full" id="btnExportVideo">⚡ 烧录导出高清视频</button>
-      </div>
+  <!-- 隐藏文件选择器 -->
+  <input type="file" id="fileVideo" class="hidden-input" accept="video/*" />
+  <input type="file" id="fileNativeRec" class="hidden-input" accept="video/*" capture="environment" />
+  <input type="file" id="fileNativePhoto" class="hidden-input" accept="image/*" capture="environment" />
+  <input type="file" id="filePhotos" class="hidden-input" accept="image/*" multiple />
+  <input type="file" id="fileLogo" class="hidden-input" accept="image/*" />
 
-      <!-- 图片与拼图操作栏 -->
-      <div class="action-bar" id="barPhoto" style="display:none;">
-        <div id="photoStrip" class="photo-strip" style="width:100%;display:none;"></div>
-        <button class="btn btn-ghost" id="btnPickPhotos">📂 导入照片(可多选)</button>
-        <button class="btn btn-ghost" id="btnMakeCollage">🧩 拼图汇报</button>
-        <button class="btn btn-primary btn-full" id="btnExportPhotos">💾 导出无损水印图</button>
+  <!-- 抽屉 1：水印模板 / 地点内容 / 外观角标 -->
+  <div class="modal-mask" id="wmDrawer">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <span>印 · 水印模板与参数</span>
+        <button class="pill-btn" id="btnCloseWmDrawer">完成</button>
       </div>
-    </section>
-
-    <!-- 控制面板区域 -->
-    <section class="ctrl-card">
       <div class="sub-tabs">
         <button class="sub-tab active" data-pane="paneTpl">水印模板</button>
         <button class="sub-tab" data-pane="paneContent">地点与内容</button>
         <button class="sub-tab" data-pane="paneStyle">外观与角标</button>
-        <button class="sub-tab" data-pane="panePro">高级/热更</button>
       </div>
 
-      <!-- 面板 1：水印模板 -->
+      <!-- 子面板 1：模板 -->
       <div class="pane active" id="paneTpl">
         <div class="tpl-grid" id="tplGrid"></div>
         <div class="field-row">
           <div class="field">
             <label>时间分隔符</label>
             <select class="inp" id="selTimeSep">
-              <option value=":">冒号 17:38 (照片经典)</option>
-              <option value=".">圆点 17.38 (视频经典)</option>
+              <option value=":">冒号 21:19 (经典)</option>
+              <option value=".">圆点 21.19 (视频风)</option>
             </select>
           </div>
           <div class="field">
             <label>动态秒数样式</label>
             <select class="inp" id="selSecStyle">
-              <option value="box">透明细框 [45]</option>
-              <option value="solid">高对比暗底 [45]</option>
-              <option value="colon">冒号拼接 :45</option>
+              <option value="box">柔和灰底 [34] (1:1原版)</option>
+              <option value="border">透明白框 [34]</option>
+              <option value="solid">高对比暗底 [34]</option>
+              <option value="colon">冒号拼接 :34</option>
               <option value="none">不显示秒数</option>
             </select>
           </div>
         </div>
       </div>
 
-      <!-- 面板 2：地点与内容 -->
+      <!-- 子面板 2：地点与内容 -->
       <div class="pane" id="paneContent">
         <div class="field">
-          <label>地点显示名称 <button class="mini-btn" id="btnGetGPS" style="padding:2px 7px;font-size:11px;">📍 实时定位</button></label>
-          <input class="inp" id="inpLocation" value="青岛市 · 韵达快递(青岛分拨中心)" />
+          <label>地点显示名称 <button class="mini-btn" id="btnGetGPS" style="background:var(--primary);">📍 实时定位</button></label>
+          <input class="inp" id="inpLocation" value="青岛市城阳区 · 仲村小区1期南区" />
           <div id="locStatusHint" style="display:none;font-size:11px;margin-top:2px;"></div>
         </div>
         <div class="field-row">
           <div class="field">
             <label>天气温度</label>
-            <input class="inp" id="inpWeather" value="晴 -2℃" />
+            <input class="inp" id="inpWeather" value="晴 -4°C" />
           </div>
           <div class="field">
             <label>打卡人 / 拍摄人</label>
@@ -177,7 +264,7 @@
           </div>
         </div>
         <div class="field">
-          <label>自定义记录明细（每行一组「标签:内容」，用于工程/物流模板）</label>
+          <label>自定义记录明细（每行一组「标签:内容」）</label>
           <textarea class="inp" id="inpRows" rows="4">作业区域:分拨操作区 A 线
 班次状态:正常运转 / 已核验
 责任部门:现场运营组
@@ -189,10 +276,10 @@
         </div>
       </div>
 
-      <!-- 面板 3：外观与角标 -->
+      <!-- 子面板 3：外观与角标 -->
       <div class="pane" id="paneStyle">
         <div class="field">
-          <label>快捷九宫格定位（也可直接在画面上拖动水印）</label>
+          <label>快捷九宫格定位（也可直接在取景画面上拖动水印）</label>
           <div class="pos-grid" id="posGrid">
             <button class="pos-btn" data-pos="tl">左上</button>
             <button class="pos-btn" data-pos="tc">中上</button>
@@ -226,11 +313,11 @@
           </div>
         </div>
         <div class="field">
-          <label>14位防伪码 <button class="mini-btn" id="btnGenCode" style="padding:2px 7px;font-size:11px;">🎲 随机生成</button></label>
+          <label>14位防伪码 <button class="mini-btn" id="btnGenCode" style="background:var(--primary);">🎲 随机生成</button></label>
           <input class="inp" id="inpAntiCode" value="HLTH4ELTRKPR3T" />
         </div>
         <div class="switch-row">
-          <span>亮背景高对比半透明底托（白墙/雪地更清晰）</span>
+          <span>亮背景高对比半透明底托</span>
           <input type="checkbox" class="toggle" id="chkHighContrast" />
         </div>
         <div class="switch-row">
@@ -238,66 +325,73 @@
           <input type="checkbox" class="toggle" id="chkShowBadge" checked />
         </div>
         <div class="field-row">
-          <button class="btn btn-ghost" id="btnUploadLogo">🖼️ 上传自定义 Logo</button>
+          <button class="btn btn-ghost" id="btnUploadLogo">🖼️ 自定义 Logo</button>
           <button class="btn btn-ghost" id="btnClearLogo">🗑️ 清除 Logo</button>
         </div>
       </div>
+    </div>
+  </div>
 
-      <!-- 面板 4：高级、热更新与预设 -->
-      <div class="pane" id="panePro">
-        <div class="update-card">
-          <div class="update-card-head">
-            <span>🚀 云端实时热更新</span>
-            <span id="lblCurrentVersion" style="color:#93c5fd;font-size:12px;">v1.3.1</span>
-          </div>
-          <div style="font-size:11px;color:#86efac;font-weight:600;" id="lblRuntimeEnv">运行环境检测中...</div>
-          <div class="update-meta" id="lblUpdateStatus">正在初始化热更新检测...</div>
-          <div class="field">
-            <label>托管域名（Cloudflare Pages / Vercel，留空自动识别）</label>
-            <input class="inp" id="inpHotUpdateUrl" placeholder="例如：https://yinji-camera.pages.dev" />
-          </div>
-          <div class="field-row">
-            <button class="btn btn-ghost" id="btnSaveHotUpdateUrl">💾 保存地址</button>
-            <button class="btn btn-primary" id="btnCheckUpdate">🔄 立即检查更新</button>
-          </div>
+  <!-- 抽屉 2：菜单 · 预设 · 高级设置 · 云端热更新 -->
+  <div class="modal-mask" id="menuDrawer">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <span>⚙️ 菜单 · 预设与热更新</span>
+        <button class="pill-btn" id="btnCloseMenu">关闭</button>
+      </div>
+
+      <div class="update-card">
+        <div class="update-card-head">
+          <span>🚀 云端实时热更新</span>
+          <span id="lblCurrentVersion" style="color:#93c5fd;font-size:12px;">v1.4.0</span>
         </div>
-
-        <div class="switch-row">
-          <span>实拍同时保存无水印原片</span>
-          <input type="checkbox" class="toggle" id="chkKeepOrig" />
+        <div style="font-size:11px;color:#86efac;font-weight:600;" id="lblRuntimeEnv">运行环境检测中...</div>
+        <div class="update-meta" id="lblUpdateStatus">正在初始化热更新检测...</div>
+        <div class="field">
+          <label>托管地址（已默认绑定 GitHub Pages）</label>
+          <input class="inp" id="inpHotUpdateUrl" placeholder="https://r1756781030-svg.github.io/yinji-camera-ota" />
         </div>
         <div class="field-row">
-          <div class="field">
-            <label>批量照片每张递增(分钟)</label>
-            <input type="number" class="inp" id="inpBatchStep" value="1" min="0" max="120" />
-          </div>
-          <div class="field">
-            <label>拼图汇报总标题</label>
-            <input class="inp" id="inpCollageTitle" value="现场工作汇报拼图" />
-          </div>
-        </div>
-        <div class="field">
-          <label>已保存的常用水印预设（本地永久存储）</label>
-          <div id="presetList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <button class="btn btn-ghost" id="btnSaveHotUpdateUrl">💾 保存地址</button>
+          <button class="btn btn-primary" id="btnCheckUpdate">🔄 立即检查更新</button>
         </div>
       </div>
-    </section>
-  </main>
 
-  <!-- 隐藏文件选择器 -->
-  <input type="file" id="fileVideo" class="hidden-input" accept="video/*" />
-  <input type="file" id="fileNativeRec" class="hidden-input" accept="video/*" capture="environment" />
-  <input type="file" id="fileNativePhoto" class="hidden-input" accept="image/*" capture="environment" />
-  <input type="file" id="filePhotos" class="hidden-input" accept="image/*" multiple />
-  <input type="file" id="fileLogo" class="hidden-input" accept="image/*" />
+      <div class="switch-row">
+        <span>实拍同时保存无水印原片</span>
+        <input type="checkbox" class="toggle" id="chkKeepOrig" />
+      </div>
+      <div class="switch-row">
+        <span>显示安全边距辅助线</span>
+        <input type="checkbox" class="toggle" id="chkGuide" />
+      </div>
 
-  <!-- 时间校准弹窗 -->
+      <div class="field-row">
+        <div class="field">
+          <label>批量照片每张递增(分钟)</label>
+          <input type="number" class="inp" id="inpBatchStep" value="1" min="0" max="120" />
+        </div>
+        <div class="field">
+          <label>拼图汇报总标题</label>
+          <input class="inp" id="inpCollageTitle" value="现场工作汇报拼图" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>常用水印预设 <button class="mini-btn" id="btnQuickSavePreset" style="background:var(--primary);">💾 存当前为预设</button></label>
+        <div id="presetList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：精准校准水印时间（录中也可实时热改） -->
   <div class="modal-mask" id="timeModal">
     <div class="modal-sheet">
       <div class="modal-head">
         <span>🕒 精准校准水印时间</span>
         <button class="pill-btn" id="btnCloseTimeModal">完成</button>
       </div>
+      <div id="timeDockMode" style="font-size:12px;color:var(--amber);font-weight:600;">⏱️ 动态走秒 · 录中也可随时修改</div>
       <div class="switch-row">
         <span>随实拍/视频播放动态走秒</span>
         <input type="checkbox" class="toggle" id="chkDynamicTime" checked />
@@ -325,7 +419,7 @@
           <small>时 (HH)</small>
           <div class="stepper-ctrl">
             <button class="step-btn" data-step="h" data-delta="-1">−</button>
-            <span class="step-val" id="valH">17</span>
+            <span class="step-val" id="valH">21</span>
             <button class="step-btn" data-step="h" data-delta="1">+</button>
           </div>
         </div>
@@ -333,7 +427,7 @@
           <small>分 (MM)</small>
           <div class="stepper-ctrl">
             <button class="step-btn" data-step="m" data-delta="-1">−</button>
-            <span class="step-val" id="valM">38</span>
+            <span class="step-val" id="valM">19</span>
             <button class="step-btn" data-step="m" data-delta="1">+</button>
           </div>
         </div>
@@ -341,7 +435,7 @@
           <small>秒 (SS)</small>
           <div class="stepper-ctrl">
             <button class="step-btn" data-step="s" data-delta="-1">−</button>
-            <span class="step-val" id="valS">00</span>
+            <span class="step-val" id="valS">34</span>
             <button class="step-btn" data-step="s" data-delta="1">+</button>
           </div>
         </div>
@@ -351,12 +445,12 @@
         <button class="mini-btn" data-offset="-600">-10分</button>
         <button class="mini-btn" data-offset="-60">-1分</button>
         <button class="mini-btn" data-offset="60">+1分</button>
-        <button class="mini-btn" id="btnSyncNow" style="border-color:var(--amber);color:var(--amber);">同步现在</button>
+        <button class="mini-btn" id="btnSyncNow" style="background:rgba(246,193,66,0.2);color:var(--amber);">同步现在</button>
       </div>
     </div>
   </div>
 
-  <!-- 导出结果 / 进度弹窗 -->
+  <!-- 弹窗 4：导出结果 / 进度 -->
   <div class="modal-mask" id="exportModal">
     <div class="modal-sheet">
       <div class="modal-head">
@@ -382,7 +476,7 @@
     </div>
   </div>
 
-  <!-- 发现新版本热更新弹窗 -->
+  <!-- 弹窗 5：发现新版本热更新 -->
   <div class="modal-mask" id="updateModal">
     <div class="modal-sheet">
       <div class="modal-head">
@@ -390,9 +484,9 @@
         <span class="badge-pro">热更新</span>
       </div>
       <div class="update-version-row">
-        <span>当前：<strong id="updCurVer">v1.1.0</strong></span>
+        <span>当前：<strong id="updCurVer">v1.3.1</strong></span>
         <span style="color:var(--muted);">→</span>
-        <span style="color:#86efac;">最新：<strong id="updNewVer">v1.1.1</strong></span>
+        <span style="color:#86efac;">最新：<strong id="updNewVer">v1.4.0</strong></span>
       </div>
       <div id="updMeta" style="font-size:12px;color:var(--muted);"></div>
       <div style="font-size:12px;color:var(--muted);font-weight:700;">本次更新内容：</div>
@@ -404,18 +498,18 @@
     </div>
   </div>
 
-  <!-- 屏外媒体解码节点（规避 iOS display:none 停帧问题） -->
+  <!-- 屏外媒体解码节点 -->
   <video id="camVideo" playsinline webkit-playsinline muted autoplay class="offscreen-video"></video>
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
-  <!-- 本地模块化脚本（零外部 CDN，按序加载，版本参数防止 WebView 缓存旧脚本） -->
-  <script src="./js/config.js?v=2027010104"></script>
-  <script src="./js/state.js?v=2027010104"></script>
-  <script src="./js/time-engine.js?v=2027010104"></script>
-  <script src="./js/watermark.js?v=2027010104"></script>
-  <script src="./js/native-bridge.js?v=2027010104"></script>
-  <script src="./js/media.js?v=2027010104"></script>
-  <script src="./js/updater.js?v=2027010104"></script>
-  <script src="./js/app.js?v=2027010104"></script>
+  <!-- 本地模块化脚本（零外部 CDN） -->
+  <script src="./js/config.js?v=2027010105"></script>
+  <script src="./js/state.js?v=2027010105"></script>
+  <script src="./js/time-engine.js?v=2027010105"></script>
+  <script src="./js/watermark.js?v=2027010105"></script>
+  <script src="./js/native-bridge.js?v=2027010105"></script>
+  <script src="./js/media.js?v=2027010105"></script>
+  <script src="./js/updater.js?v=2027010105"></script>
+  <script src="./js/app.js?v=2027010105"></script>
 </body>
 </html>

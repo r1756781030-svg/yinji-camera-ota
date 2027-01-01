@@ -185,7 +185,8 @@
     state.isRecording = true;
     state.recStartMs = Date.now();
     $('recBadge').classList.add('show');
-    $('btnToggleRec').textContent = '⏹ 停止录像并生成';
+    const shutter = $('btnMainShutter');
+    if (shutter) shutter.classList.add('recording');
     showToast('开始录像（14 Mbps）！录中点「改时间」可实时热改水印');
   }
 
@@ -195,7 +196,8 @@
     }
     state.isRecording = false;
     $('recBadge').classList.remove('show');
-    $('btnToggleRec').textContent = '⏺ 开始录水印';
+    const shutter = $('btnMainShutter');
+    if (shutter) shutter.classList.remove('recording');
   }
 
   function snapLivePhoto() {
@@ -592,6 +594,13 @@
       rv.pause();
       ri.style.display = 'block';
       ri.src = url;
+      const thumb = $('lastThumbImg');
+      const ph = $('lastThumbPlaceholder');
+      if (thumb) {
+        thumb.src = url;
+        thumb.classList.add('has-src');
+        if (ph) ph.style.display = 'none';
+      }
     }
   }
 

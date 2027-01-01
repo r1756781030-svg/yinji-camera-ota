@@ -45,11 +45,11 @@
     const p = formatDateParts(d);
     const dockVal = $('timeDockVal');
     const dockMode = $('timeDockMode');
-    if (dockVal) dockVal.textContent = `${p.dateStr}  ${p.hmsStr}  ${p.wk}`;
+    if (dockVal) dockVal.textContent = `${p.hmsStr} 改时间`;
     if (dockMode) {
       dockMode.textContent = state.dynamicTime
-        ? (state.isRecording ? '🔴 录像进行中 · 点右侧可实时热改时间' : '⏱️ 动态走秒 · 录中也可随时修改')
-        : '🔒 已锁定固定时间 · 点右侧微调';
+        ? (state.isRecording ? '🔴 录像进行中 · 修改后下一帧实时生效' : '⏱️ 动态走秒 · 录中也可随时修改')
+        : '🔒 已锁定固定时间 · 点下方按钮微调';
     }
 
     const srcVideo = $('srcVideo');

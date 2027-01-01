@@ -85,8 +85,13 @@
     const inpUrl = $('inpHotUpdateUrl');
 
     if (pill) {
-      pill.innerHTML = `v${cfg.APP_VERSION}<span class="ver-dot"></span>`;
+      pill.innerHTML = `VIP<span class="vip-ver-dot"></span>`;
       pill.classList.toggle('has-update', Boolean(pendingManifest));
+    }
+    const menuDot = $('menuBadgeDot');
+    if (menuDot) {
+      menuDot.classList.toggle('show', Boolean(pendingManifest));
+      menuDot.textContent = pendingManifest ? '新' : '';
     }
     if (verLabel) {
       verLabel.textContent = `v${cfg.APP_VERSION} (Build ${cfg.APP_BUILD})`;
@@ -232,8 +237,13 @@
     const pill = $('btnVersionPill');
     if (pill) {
       pill.onclick = () => {
-        if (pendingManifest) showUpdateModal(pendingManifest, pendingBaseUrl);
-        else checkForUpdate({ manual: true });
+        if (pendingManifest) {
+          showUpdateModal(pendingManifest, pendingBaseUrl);
+        } else if ($('menuDrawer')) {
+          $('menuDrawer').classList.add('show');
+        } else {
+          checkForUpdate({ manual: true });
+        }
       };
     }
 

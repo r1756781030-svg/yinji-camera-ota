@@ -7,6 +7,7 @@
   // 全局运行时状态
   YinjiApp.state = {
     mode: 'camera', // camera | video | photo
+    cameraAction: 'video', // video(红心录视频) | photo(白心拍水印照)
     template: 'classic',
     baseEpochMs: Date.now(),
     anchorWallMs: Date.now(),
@@ -14,8 +15,8 @@
     weekdayOverride: null,
     timeSep: ':',
     secStyle: 'box',
-    location: '青岛市 · 韵达快递(青岛分拨中心)',
-    weather: '晴 -2℃',
+    location: '青岛市城阳区 · 仲村小区1期南区',
+    weather: '晴 -4°C',
     person: '值班记录',
     title: '现场作业巡检记录',
     coord: '36.2661°N, 120.3826°E · 24m',
@@ -23,7 +24,7 @@
     note: '',
     posPreset: 'bl',
     posX: 0.04,
-    posY: 0.94,
+    posY: 0.96,
     scale: 1.0,
     alpha: 1.0,
     accent: '#f6c142',

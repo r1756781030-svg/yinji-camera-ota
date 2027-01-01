@@ -14,6 +14,8 @@
   const camVideo = $('camVideo');
   const srcVideo = $('srcVideo');
 
+  let flashOn = false;
+
   // ---------- 主渲染循环 ----------
   function renderFrame() {
     syncTimeDock();
@@ -63,7 +65,7 @@
       const zx = state.posX * cw;
       const zy = state.posY * ch;
       ctx.translate(cw / 2, ch / 2);
-      ctx.scale(2.1, 2.1);
+      ctx.scale(2.0, 2.0);
       ctx.translate(
         -Math.min(cw * 0.78, Math.max(cw * 0.22, zx)),
         -Math.min(ch * 0.85, Math.max(ch * 0.15, zy))
@@ -74,18 +76,19 @@
       ctx.drawImage(src, 0, 0, cw, ch);
     } else {
       const g = ctx.createLinearGradient(0, 0, cw, ch);
-      g.addColorStop(0, '#162033');
-      g.addColorStop(1, '#0b101d');
+      g.addColorStop(0, '#1f2937');
+      g.addColorStop(1, '#0b0f19');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, cw, ch);
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
-      ctx.font = `600 ${Math.round(cw * 0.04)}px -apple-system, sans-serif`;
+      ctx.fillStyle = 'rgba(255,255,255,0.36)';
+      ctx.font = `600 ${Math.round(cw * 0.042)}px -apple-system, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(
-        state.mode === 'video' ? '点击下方「导入本地视频」开始预览' : '点击下方「导入照片」或直接实拍',
-        cw / 2,
-        ch * 0.44
-      );
+      const tip = state.mode === 'video'
+        ? '点击上方「导入视频加水印」载入视频'
+        : state.mode === 'photo'
+          ? '点击下方「选照片」导入图片或生成拼图'
+          : '正在启动摄像头取景...';
+      ctx.fillText(tip, cw / 2, ch * 0.42);
       ctx.textAlign = 'left';
     }
 
@@ -142,33 +145,111 @@
     dragging = false;
   });
 
-  // ---------- 模式切换与 UI 绑定 ----------
-  function switchMode(mode) {
-    state.mode = mode;
-    document.querySelectorAll('.mode-tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-    $('barCamera').style.display = mode === 'camera' ? 'flex' : 'none';
-    $('barVideo').style.display = mode === 'video' ? 'flex' : 'none';
-    $('barPhoto').style.display = mode === 'photo' ? 'flex' : 'none';
-    $('videoBar').classList.toggle('show', mode === 'video');
+  // ---------- 底部四栏导航（照片编辑 | 视频 | 照片 | 拼图汇报） ----------
+  function setNav(nav) {
+    document.querySelectorAll('.bottom-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.nav === nav);
+    });
 
-    if (mode === 'camera') {
+    const shutter = $('btnMainShutter');
+    const videoBar = $('videoBar');
+    const photoBar = $('photoBar');
+    const btnImportVid = $('btnImportLocalVideo');
+    const btnBackLive = $('btnBackToLive');
+    const rightRail = $('rightRail');
+
+    if (nav === 'videoCam') {
+      const wasCamera = state.mode === 'camera';
+      state.mode = 'camera';
+      state.cameraAction = 'video';
+      mainCanvas.classList.remove('contain-mode');
+      shutter.classList.remove('photo-mode');
+      videoBar.classList.remove('show');
+      photoBar.classList.remove('show');
+      btnImportVid.style.display = 'inline-flex';
+      btnBackLive.style.display = 'none';
+      rightRail.style.display = 'flex';
       srcVideo.pause();
-      media.startCamera();
-    } else {
+      if (!wasCamera) media.startCamera();
+      return;
+    }
+
+    if (nav === 'photoCam') {
+      const wasCamera = state.mode === 'camera';
+      state.mode = 'camera';
+      state.cameraAction = 'photo';
+      mainCanvas.classList.remove('contain-mode');
+      shutter.classList.add('photo-mode');
+      videoBar.classList.remove('show');
+      photoBar.classList.remove('show');
+      btnImportVid.style.display = 'none';
+      btnBackLive.style.display = 'none';
+      rightRail.style.display = 'flex';
+      srcVideo.pause();
+      if (!wasCamera) media.startCamera();
+      return;
+    }
+
+    if (nav === 'photoEdit' || nav === 'collage') {
+      state.mode = 'photo';
+      mainCanvas.classList.add('contain-mode');
+      shutter.classList.add('photo-mode');
+      videoBar.classList.remove('show');
+      photoBar.classList.add('show');
+      btnImportVid.style.display = 'none';
+      btnBackLive.style.display = 'inline-flex';
+      rightRail.style.display = 'none';
       media.stopCamera();
       $('camFallback').classList.remove('show');
-      if (mode === 'video') {
-        state.timeSep = '.';
-        $('selTimeSep').value = '.';
-      } else {
-        state.timeSep = ':';
-        $('selTimeSep').value = ':';
+      if (!state.photos.length) {
+        showToast(nav === 'collage' ? '请选择 2 张以上照片生成汇报拼图' : '请选择本地照片添加高清水印');
       }
     }
   }
 
-  document.querySelectorAll('.mode-tab').forEach((btn) => {
-    btn.onclick = () => switchMode(btn.dataset.mode);
+  function enterImportedVideoMode() {
+    state.mode = 'video';
+    mainCanvas.classList.add('contain-mode');
+    $('videoBar').classList.add('show');
+    $('photoBar').classList.remove('show');
+    $('btnImportLocalVideo').style.display = 'inline-flex';
+    $('btnBackToLive').style.display = 'inline-flex';
+    $('rightRail').style.display = 'none';
+    media.stopCamera();
+    $('camFallback').classList.remove('show');
+  }
+
+  document.querySelectorAll('.bottom-tab').forEach((btn) => {
+    btn.onclick = () => setNav(btn.dataset.nav);
+  });
+
+  // ---------- 抽屉开关 ----------
+  function openWmDrawer(targetPane) {
+    $('wmDrawer').classList.add('show');
+    if (targetPane) {
+      document.querySelectorAll('.sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.pane === targetPane));
+      document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === targetPane));
+    }
+  }
+  $('btnOpenWmDrawer').onclick = () => openWmDrawer('paneTpl');
+  $('btnQuickContent').onclick = () => openWmDrawer('paneContent');
+  $('btnCloseWmDrawer').onclick = () => $('wmDrawer').classList.remove('show');
+
+  $('btnOpenMenu').onclick = () => $('menuDrawer').classList.add('show');
+  $('btnCloseMenu').onclick = () => $('menuDrawer').classList.remove('show');
+  $('btnTopVerify').onclick = () => {
+    showToast(`🛡️ 防伪码 ${state.antiCode} · 时间真实可验（点击可自定义）`);
+    openWmDrawer('paneStyle');
+  };
+
+  // 点击遮罩空白处关闭抽屉
+  ['wmDrawer', 'menuDrawer', 'timeModal'].forEach((id) => {
+    const el = $(id);
+    if (el) {
+      el.addEventListener('click', (e) => {
+        if (e.target === el) el.classList.remove('show');
+      });
+    }
   });
 
   document.querySelectorAll('.sub-tab').forEach((btn) => {
@@ -180,6 +261,78 @@
     };
   });
 
+  // ---------- 顶部闪光灯/补光灯 ----------
+  $('btnFlashToggle').onclick = async () => {
+    flashOn = !flashOn;
+    const slash = $('flashSlash');
+    if (slash) slash.style.display = flashOn ? 'none' : 'block';
+    const track = state.camStream && state.camStream.getVideoTracks && state.camStream.getVideoTracks()[0];
+    if (track && typeof track.applyConstraints === 'function') {
+      try {
+        await track.applyConstraints({ advanced: [{ torch: flashOn }] });
+        showToast(flashOn ? '🔦 已开启补光灯' : '已关闭补光灯');
+        return;
+      } catch {}
+    }
+    showToast(flashOn ? '当前镜头不支持硬件常亮灯' : '已关闭闪光灯');
+  };
+
+  // ---------- 右侧悬浮栏：2x / 1x / 广角画幅 / 实时定位 ----------
+  function syncZoomUI() {
+    $('btnZoom2x').classList.toggle('active', state.zoom2x);
+    $('btnZoom1x').classList.toggle('active', !state.zoom2x);
+  }
+  $('btnZoom2x').onclick = () => { state.zoom2x = true; syncZoomUI(); };
+  $('btnZoom1x').onclick = () => { state.zoom2x = false; syncZoomUI(); };
+
+  $('btnCamRatio').onclick = () => {
+    const order = [
+      { val: '9:16', label: '广角' },
+      { val: '3:4', label: '3:4' },
+      { val: '16:9', label: '16:9' }
+    ];
+    const idx = order.findIndex((x) => x.val === state.camRatio);
+    const next = order[(idx + 1) % order.length];
+    state.camRatio = next.val;
+    $('btnCamRatio').textContent = next.label;
+    if (state.mode === 'camera') media.startCamera();
+    showToast(`已切换取景比例：${next.val}`);
+  };
+
+  // ---------- 主快门与相册缩略图 ----------
+  $('btnMainShutter').onclick = () => {
+    if (state.mode === 'video') {
+      media.exportWatermarkedVideo();
+      return;
+    }
+    if (state.mode === 'photo') {
+      if (!state.photos.length) $('filePhotos').click();
+      else media.exportAllPhotos();
+      return;
+    }
+    // 实时相机模式
+    if (state.cameraAction === 'video') {
+      state.isRecording ? media.stopLiveRecording() : media.startLiveRecording();
+    } else {
+      media.snapLivePhoto();
+    }
+  };
+
+  $('btnAlbumEntry').onclick = () => {
+    if (state.lastBlob) {
+      media.openResultModal(
+        state.lastMediaType || 'image',
+        state.lastBlob,
+        state.lastFileName,
+        '最近生成的水印文件'
+      );
+    } else {
+      setNav('photoEdit');
+      $('filePhotos').click();
+    }
+  };
+
+  // ---------- 模板卡片与表单绑定 ----------
   function buildTemplateCards() {
     const grid = $('tplGrid');
     grid.innerHTML = '';
@@ -196,7 +349,6 @@
   }
   buildTemplateCards();
 
-  // 表单双向绑定
   $('selTimeSep').onchange = (e) => { state.timeSep = e.target.value; };
   $('selSecStyle').onchange = (e) => { state.secStyle = e.target.value; };
   $('inpLocation').oninput = (e) => { state.location = e.target.value; };
@@ -210,9 +362,8 @@
   $('inpBadgeBrand').oninput = (e) => { state.badgeBrand = e.target.value; };
   $('inpAntiCode').oninput = (e) => { state.antiCode = e.target.value; };
   $('chkShowBadge').onchange = (e) => { state.showBadge = e.target.checked; };
-  if ($('chkHighContrast')) {
-    $('chkHighContrast').onchange = (e) => { state.highContrastBg = e.target.checked; };
-  }
+  $('chkHighContrast').onchange = (e) => { state.highContrastBg = e.target.checked; };
+  $('chkGuide').onchange = (e) => { state.showGuide = e.target.checked; };
   $('rngScale').oninput = (e) => {
     state.scale = e.target.value / 100;
     $('lblScale').textContent = e.target.value + '%';
@@ -232,53 +383,31 @@
     };
   });
 
-  $('btnZoom').onclick = () => {
-    state.zoom2x = !state.zoom2x;
-    $('btnZoom').classList.toggle('on', state.zoom2x);
-  };
-  $('btnGuide').onclick = () => {
-    state.showGuide = !state.showGuide;
-    $('btnGuide').classList.toggle('on', state.showGuide);
-  };
-
-  // 相机操作
+  // 镜头与媒体导入
   $('btnRetryCam').onclick = media.startCamera;
   $('btnFlipCam').onclick = () => {
     state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
-    media.startCamera();
+    if (state.mode === 'camera') media.startCamera();
   };
-  $('btnCamRatio').onclick = () => {
-    const order = ['9:16', '3:4', '16:9'];
-    state.camRatio = order[(order.indexOf(state.camRatio) + 1) % order.length];
-    $('btnCamRatio').textContent = '📐 ' + state.camRatio;
-    media.startCamera();
-  };
-  $('btnSnapPhoto').onclick = media.snapLivePhoto;
-  $('btnToggleRec').onclick = () => {
-    state.isRecording ? media.stopLiveRecording() : media.startLiveRecording();
-  };
-  $('btnNativeRec').onclick = () => $('fileNativeRec').click();
   $('btnNativePhoto').onclick = () => $('fileNativePhoto').click();
-
-  $('fileNativeRec').onchange = (e) => {
-    if (e.target.files[0]) {
-      switchMode('video');
-      media.loadVideoFile(e.target.files[0]);
-    }
-  };
   $('fileNativePhoto').onchange = (e) => {
     if (e.target.files[0]) {
-      switchMode('photo');
+      setNav('photoEdit');
       media.loadPhotoFiles(e.target.files);
     }
   };
 
-  // 视频操作
-  $('btnPickVideo').onclick = () => $('fileVideo').click();
-  $('fileVideo').onchange = (e) => media.loadVideoFile(e.target.files[0]);
+  $('btnImportLocalVideo').onclick = () => $('fileVideo').click();
+  $('btnBackToLive').onclick = () => setNav('videoCam');
+  $('fileVideo').onchange = (e) => {
+    if (e.target.files[0]) {
+      enterImportedVideoMode();
+      media.loadVideoFile(e.target.files[0]);
+    }
+  };
   $('btnExportSpeed').onclick = () => {
     state.vidExportFast = !state.vidExportFast;
-    $('btnExportSpeed').textContent = state.vidExportFast ? '⚡ 静音 2x' : '🔊 原声 1x';
+    $('btnExportSpeed').textContent = state.vidExportFast ? '⚡ 2x静音' : '🔊 1x原声';
   };
   $('btnExportVideo').onclick = media.exportWatermarkedVideo;
   $('btnVidPlay').onclick = () => {
@@ -291,18 +420,18 @@
     $('vidCurSec').textContent = `${srcVideo.currentTime.toFixed(1)}s`;
   };
   $('btnJumpStart').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = 0.01; };
-  $('btnJumpMid').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = (srcVideo.duration || 0) / 2; };
   $('btnJumpEnd').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = Math.max(0, (srcVideo.duration || 0) - 0.05); };
   $('btnJumpBack').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = Math.max(0, srcVideo.currentTime - 1); };
   $('btnJumpFwd').onclick = () => { if (state.vidLoaded) srcVideo.currentTime = Math.min(srcVideo.duration || 0, srcVideo.currentTime + 1); };
 
-  // 照片操作
+  // 照片与拼图
   $('btnPickPhotos').onclick = () => $('filePhotos').click();
   $('filePhotos').onchange = (e) => media.loadPhotoFiles(e.target.files);
   $('btnExportPhotos').onclick = media.exportAllPhotos;
   $('btnMakeCollage').onclick = media.makeCollage;
 
-  // 导出结果弹窗
+  // 导出弹窗按钮
+  $('btnShareResult').onclick = media.shareOrSaveResult;
   $('btnDownloadResult').onclick = async () => {
     if (state.lastBlob) {
       await YinjiApp.native.shareBlobNative(
@@ -312,14 +441,13 @@
       );
     }
   };
-  $('btnShareResult').onclick = media.shareOrSaveResult;
   $('btnCloseExport').onclick = () => {
     state.isExporting = false;
     $('resultVideo').pause();
     $('exportModal').classList.remove('show');
   };
 
-  // Logo / 防伪码 / GPS
+  // Logo & 防伪码
   $('btnUploadLogo').onclick = () => $('fileLogo').click();
   $('fileLogo').onchange = (e) => {
     const f = e.target.files[0];
@@ -346,18 +474,20 @@
     state.antiCode = s;
     $('inpAntiCode').value = s;
   };
-  $('btnGetGPS').onclick = async () => {
+
+  // ---------- 统一实时定位触发（取景器右侧圆标 + 抽屉定位按钮共用） ----------
+  async function triggerRealLocation() {
     const btn = $('btnGetGPS');
+    const railBtn = $('btnQuickLocate');
     const hint = $('locStatusHint');
-    const oldText = btn.textContent;
-    btn.textContent = '📡 定位中...';
-    btn.disabled = true;
+    if (btn) { btn.textContent = '📡 定位中...'; btn.disabled = true; }
+    if (railBtn) railBtn.classList.add('spinning');
     if (hint) {
       hint.style.display = 'block';
       hint.style.color = '#93c5fd';
       hint.textContent = '正在获取手机坐标并解析中文地名...';
     }
-    showToast('正在获取实时定位并解析中文地址...');
+    showToast('正在定位并解析当前中文地点...');
     try {
       const loc = await YinjiApp.native.getCurrentLocation();
       const latStr = `${Math.abs(loc.latitude).toFixed(4)}°${loc.latitude >= 0 ? 'N' : 'S'}`;
@@ -372,7 +502,7 @@
         hint.style.color = '#86efac';
         hint.textContent = `✅ 已更新（${loc.source || '定位'}）：${loc.address}`;
       }
-      showToast(`✅ 地点已更新：${loc.address}`, 3200);
+      showToast(`📍 ${loc.address}`, 3000);
     } catch (err) {
       const msg = (err && err.message) || '定位失败，请检查系统定位开关与权限';
       if (hint) {
@@ -381,12 +511,14 @@
       }
       showToast(`⚠️ ${msg}`, 3600);
     } finally {
-      btn.textContent = oldText;
-      btn.disabled = false;
+      if (btn) { btn.textContent = '📍 实时定位'; btn.disabled = false; }
+      if (railBtn) railBtn.classList.remove('spinning');
     }
-  };
+  }
+  $('btnGetGPS').onclick = triggerRealLocation;
+  $('btnQuickLocate').onclick = triggerRealLocation;
 
-  // 时间校准弹窗
+  // ---------- 改时间弹窗 ----------
   $('btnOpenTimeModal').onclick = () => {
     if (state.mode === 'camera' && state.dynamicTime) {
       state.baseEpochMs += Date.now() - state.anchorWallMs;
@@ -428,13 +560,12 @@
     showToast('已同步至当前实时时间');
   };
 
-  // 预设管理
+  // ---------- 预设管理 ----------
   function renderPresets() {
     const list = $('presetList');
     const presets = YinjiApp.storage.getPresets();
     if (!presets.length) {
-      list.innerHTML =
-        '<div style="font-size:12px;color:var(--muted);">暂无预设，点击右上角「💾 存预设」可一键保存当前模板与地点。</div>';
+      list.innerHTML = '<div style="font-size:12px;color:var(--muted);">暂无预设，点击右上角「存当前为预设」可快速保存当前模板与地点。</div>';
       return;
     }
     list.innerHTML = '';
@@ -443,7 +574,7 @@
       row.className = 'switch-row';
       row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${pr.name}</span>
         <div style="display:flex;gap:6px;">
-          <button class="mini-btn" data-load="${idx}">应用</button>
+          <button class="mini-btn" data-load="${idx}" style="background:var(--primary);">应用</button>
           <button class="mini-btn" data-del="${idx}" style="color:#f87171;">删</button>
         </div>`;
       list.appendChild(row);
@@ -462,6 +593,7 @@
         $('inpAccent').value = state.accent;
         buildTemplateCards();
         showToast('已应用预设：' + pr.name);
+        $('menuDrawer').classList.remove('show');
       };
     });
     list.querySelectorAll('[data-del]').forEach((b) => {
@@ -500,21 +632,18 @@
 
   renderPresets();
 
-  // 显示当前运行壳与相册能力状态
   const runtimeEl = $('lblRuntimeEnv');
   if (runtimeEl && YinjiApp.native) {
     runtimeEl.textContent = YinjiApp.native.getRuntimeLabel();
   }
 
-  // 预加载本地 YinjiDIN 纤细数字字体，确保首帧即以 DIN 比例渲染
   if (document.fonts && typeof document.fonts.load === 'function') {
     Promise.all([
-      document.fonts.load('500 76px "YinjiDIN"'),
+      document.fonts.load('500 80px "YinjiDIN"'),
       document.fonts.load('600 24px "YinjiDIN"')
     ]).catch(() => {});
   }
 
-  // 初始化热更新检测与主循环
   YinjiApp.updater.init();
   media.startCamera();
   requestAnimationFrame(renderFrame);
