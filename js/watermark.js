@@ -585,21 +585,28 @@
     }
 
     if (state.showBadge) {
+      const badgeW = 196 * u;
+      const badgeH = (state.logoImg ? 132 : 96) * u;
       if (angle === -90) {
         c.save();
         c.translate(W, 0);
         c.rotate(-Math.PI / 2);
         drawCornerBadge(c, H, W, u, padY, padX);
         c.restore();
+        state.lastBadgeBox = { x: W - padX - badgeH, y: padY, w: badgeH, h: badgeW };
       } else if (angle === 90) {
         c.save();
         c.translate(0, H);
         c.rotate(Math.PI / 2);
         drawCornerBadge(c, H, W, u, padY, padX);
         c.restore();
+        state.lastBadgeBox = { x: padX, y: H - padY - badgeW, w: badgeH, h: badgeW };
       } else {
         drawCornerBadge(c, W, H, u, padX, padY);
+        state.lastBadgeBox = { x: W - padX - badgeW, y: H - padY - badgeH, w: badgeW, h: badgeH };
       }
+    } else {
+      state.lastBadgeBox = null;
     }
 
     c.restore();

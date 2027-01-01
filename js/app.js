@@ -256,6 +256,18 @@
     );
   }
 
+  function isHitBadge(cx, cy) {
+    const box = state.lastBadgeBox;
+    if (!box || !state.showBadge) return false;
+    const pad = 16;
+    return (
+      cx >= box.x - pad &&
+      cx <= box.x + box.w + pad &&
+      cy >= box.y - pad &&
+      cy <= box.y + box.h + pad
+    );
+  }
+
   const activePointers = new Map();
   let pinchStartDist = 0;
   let pinchStartZoom = 1.0;
@@ -311,6 +323,8 @@
   let wmTapStartMs = 0;
   let draggingText = false;
   let textTapPointerId = null;
+  let badgeTapPointerId = null;
+  let badgeTapStartPt = null;
   let dragOrigTextPosX = 0.04;
   let dragOrigTextPosY = 0.06;
 
@@ -322,6 +336,7 @@
       draggingText = false;
       wmTapPointerId = null;
       textTapPointerId = null;
+      badgeTapPointerId = null;
       const pts = Array.from(activePointers.values());
       pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
       pinchStartZoom = state.zoomLevel || 1.0;
@@ -336,6 +351,7 @@
       draggingWm = false;
       dragMoved = false;
       textTapPointerId = e.pointerId;
+      badgeTapPointerId = null;
       wmTapStartMs = Date.now();
       dragStartClientX = e.clientX;
       dragStartClientY = e.clientY;
@@ -346,11 +362,24 @@
       return;
     }
 
+    // 优先检测是否点击右下角「锐印水印」官方角标 → 直接跳转角标与 Logo 编辑页
+    if (isHitBadge(pt.cx, pt.cy)) {
+      draggingWm = false;
+      draggingText = false;
+      wmTapPointerId = null;
+      textTapPointerId = null;
+      badgeTapPointerId = e.pointerId;
+      badgeTapStartPt = { x: e.clientX, y: e.clientY };
+      wmTapStartMs = Date.now();
+      return;
+    }
+
     if (!isHitWatermark(pt.cx, pt.cy)) {
       draggingWm = false;
       draggingText = false;
       wmTapPointerId = null;
       textTapPointerId = null;
+      badgeTapPointerId = null;
       showFocusRingAndTrigger(e.clientX, e.clientY);
       return;
     }
@@ -359,6 +388,7 @@
     draggingText = false;
     dragMoved = false;
     wmTapPointerId = e.pointerId;
+    badgeTapPointerId = null;
     wmTapStartMs = Date.now();
     dragStartClientX = e.clientX;
     dragStartClientY = e.clientY;
@@ -396,6 +426,13 @@
   });
 
   function endPointer(e) {
+    const isBadgeQuickTap =
+      e.type === 'pointerup' &&
+      e.pointerId === badgeTapPointerId &&
+      badgeTapStartPt &&
+      Math.hypot(e.clientX - badgeTapStartPt.x, e.clientY - badgeTapStartPt.y) < 12 &&
+      Date.now() - wmTapStartMs < 550;
+
     const isTextQuickTap =
       e.type === 'pointerup' &&
       draggingText &&
@@ -416,6 +453,20 @@
     draggingText = false;
     wmTapPointerId = null;
     textTapPointerId = null;
+    badgeTapPointerId = null;
+    badgeTapStartPt = null;
+
+    if (isBadgeQuickTap) {
+      openWmDrawer('paneStyle');
+      setTimeout(() => {
+        const logoBtn = $('btnUploadLogo');
+        if (logoBtn && typeof logoBtn.scrollIntoView === 'function') {
+          logoBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 60);
+      showToast('已进入角标与 Logo 编辑', 1600);
+      return;
+    }
 
     if (isTextQuickTap && YinjiApp.batch) {
       YinjiApp.batch.openBatchDrawer('paneBatchText');
