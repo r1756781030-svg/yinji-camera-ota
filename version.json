@@ -1,12 +1,12 @@
 {
-  "version": "2.0.1",
-  "build": 2027010113,
+  "version": "2.0.2",
+  "build": 2027010114,
   "releaseDate": "2027-01-01",
   "minNativeVersion": "2.0.0",
   "forceUpdate": false,
   "channel": "stable",
   "notes": [
-    "修复原生 CameraX 透底时 html 节点背景未透明的问题，确保底层原生相机画面完整透出",
-    "左上角新增相机引擎状态标（直观显示当前是 ⚡ CameraX 硬件相机 还是 旧壳网页镜头）"
+    "移除取景器左上角 CameraX 调试状态标签，还原清爽全屏取景界面",
+    "更新设置页运行环境展示为 Android 原生 CameraX 硬件相机"
   ]
 }

@@ -42,15 +42,6 @@
     document.body.classList.toggle('native-cam-active', active);
   }
 
-  function updateCamEngineBadge(text, isNativeEngine) {
-    const el = $('camEngineBadge');
-    if (!el) return;
-    el.style.display = 'inline-flex';
-    el.textContent = text;
-    el.style.borderColor = isNativeEngine ? 'rgba(34,197,94,0.65)' : 'rgba(246,193,66,0.65)';
-    el.style.color = isNativeEngine ? '#86efac' : '#fde047';
-  }
-
   function syncNativePreviewBounds(visible = true) {
     if (!YinjiApp.nativeCam || !YinjiApp.nativeCam.isActive()) return;
     const shell = $('canvasShell');
@@ -119,7 +110,6 @@
         state.nativeZoomMax = (res && typeof res.maxZoom === 'number') ? res.maxZoom : 5.0;
         state.camReady = true;
         setNativeCamCss(true);
-        updateCamEngineBadge(`⚡ CameraX (${state.nativeZoomMin.toFixed(1)}x~${state.nativeZoomMax.toFixed(0)}x)`, true);
         setTimeout(() => syncNativePreviewBounds(true), 40);
         setTimeout(() => syncNativePreviewBounds(true), 240);
         return;
@@ -128,11 +118,6 @@
         return;
       }
     }
-
-    updateCamEngineBadge(
-      YinjiApp.native && YinjiApp.native.isNative() ? '⚠️ 旧壳网页镜头(请覆盖装 v2.0 APK)' : '网页摄像头',
-      false
-    );
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showCamFallback(

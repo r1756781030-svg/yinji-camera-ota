@@ -55,7 +55,7 @@
 
   function getRuntimeLabel() {
     const p = getPlatform();
-    if (p === 'android') return 'Android 原生壳 v1.3 · 分片直存相册 + 4源中文定位';
+    if (p === 'android') return 'Android 原生壳 v2.0 · CameraX 硬件相机 + 直存相册 + 中文定位';
     if (p === 'ios') return 'iOS 原生壳';
     if (global.matchMedia && global.matchMedia('(display-mode: standalone)').matches) {
       return '主屏幕独立版 (PWA)';
