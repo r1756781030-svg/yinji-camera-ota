@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon-512.png" />
   <title>锐印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010126" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010127" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -157,15 +157,14 @@
         <div class="lc-slots" id="liveCollageSlots"></div>
       </div>
 
-      <!-- 照片编辑 / 去水印 / 批量加字 / 批量加水印 / 拼图模式工具条 -->
+      <!-- 照片编辑 / 批量加字 / 批量加水印 / 拼图模式工具条 -->
       <div class="photo-hud-bar" id="photoBar">
         <div id="photoStrip" class="photo-strip" style="display:none;"></div>
         <div class="batch-tool-row">
-          <button class="batch-tool-btn" id="btnPickPhotos">📂 多选图</button>
-          <button class="batch-tool-btn eraser-btn" id="btnOpenEraser">🪄 去水印</button>
-          <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 批量字</button>
-          <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 批量印</button>
-          <button class="batch-tool-btn danger" id="btnClearPhotos" title="清空全部照片">🗑️</button>
+          <button class="batch-tool-btn" id="btnPickPhotos">📂 多选照片</button>
+          <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 批量加字</button>
+          <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 批量水印</button>
+          <button class="batch-tool-btn danger" id="btnClearPhotos">🗑️ 清空</button>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <button class="btn btn-primary" id="btnExportPhotos" style="flex:1;padding:8px 8px;font-size:12px;">💾 批量导出</button>
@@ -440,7 +439,6 @@
   <input type="file" id="fileNativePhoto" class="hidden-input" accept="image/*" capture="environment" />
   <input type="file" id="filePhotos" class="hidden-input" accept="image/*" multiple />
   <input type="file" id="fileLogo" class="hidden-input" accept="image/*" />
-  <input type="file" id="fileEraserPick" class="hidden-input" accept="image/*" />
 
   <!-- 抽屉：水印模板 / 地点内容 / 外观角标 -->
   <div class="modal-mask" id="wmDrawer">
@@ -902,109 +900,6 @@
     </div>
   </div>
 
-  <!-- 全屏工作台：🪄 专业照片去水印 -->
-  <div class="eraser-modal" id="eraserModal">
-    <header class="eraser-topbar">
-      <button class="eraser-top-btn" id="btnCloseEraser" aria-label="返回">←</button>
-      <div style="font-size:15px;font-weight:800;color:#fff;">🪄 照片去水印</div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <button class="eraser-top-btn" id="btnEraserUndo" disabled>↩️ 撤销</button>
-        <button class="eraser-top-btn" id="btnEraserReset" disabled>↺ 还原</button>
-        <button class="eraser-top-btn" id="btnEraserCompare">👁️ 对比</button>
-      </div>
-    </header>
-
-    <div class="eraser-stage">
-      <canvas id="eraserCanvas"></canvas>
-      <div class="eraser-tip-pill" id="eraserTipText">🖌️ 手指涂抹旧水印松手自动消除 · 双指可放大精修</div>
-    </div>
-
-    <footer class="eraser-bottom">
-      <!-- 常规去水印控制区 -->
-      <div id="eraserMainControls" style="display:flex;flex-direction:column;gap:9px;">
-        <div class="eraser-tools-row">
-          <button class="eraser-tool-btn active" data-eraser-tool="brush">🖌️ 涂抹</button>
-          <button class="eraser-tool-btn" data-eraser-tool="rect">⬜ 框选</button>
-          <button class="eraser-tool-btn" data-eraser-tool="numedit" style="color:#93c5fd;">🔢 改数字</button>
-          <button class="eraser-tool-btn" data-eraser-tool="clone">🎯 印章</button>
-          <button class="eraser-tool-btn" id="btnCloneRepick" style="display:none;color:#86efac;">重选点</button>
-        </div>
-
-        <div class="eraser-slider-row">
-          <span style="font-size:11.5px;color:#cbd5e1;white-space:nowrap;">笔刷 <strong id="lblEraserSize">34px</strong></span>
-          <input type="range" id="rngEraserSize" min="12" max="80" value="34" style="flex:1;accent-color:#f59e0b;" />
-          <select class="inp" id="selEraserMode" style="width:auto;padding:5px 8px;font-size:11.5px;">
-            <option value="smart">🧠 智能纹理修补</option>
-            <option value="smooth">✨ 柔和渐变平滑</option>
-          </select>
-        </div>
-
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-ghost btn-full" id="btnEraserSaveOnly">💾 存纯净图到相册</button>
-          <button class="btn btn-green btn-full" id="btnEraserApply">✅ 应用并换新水印</button>
-        </div>
-      </div>
-
-      <!-- 🔢 智能原位改数字精调面板（框选数字后自动弹出，可单指在大图 1px 微调对齐） -->
-      <div id="numEditPanel" class="num-edit-panel" style="display:none;">
-        <div style="display:flex;gap:6px;align-items:center;">
-          <input class="inp" id="inpNumEditText" placeholder="输入新数字或时间（如 18:30）" style="flex:1;font-weight:700;font-size:15px;" />
-          <input type="color" id="inpNumEditColor" value="#ffffff" style="width:38px;height:38px;border:none;background:none;padding:0;flex-shrink:0;" title="文字颜色" />
-          <select class="inp" id="selNumWeight" style="width:76px;padding:8px 4px;font-size:12px;">
-            <option value="400">细体</option>
-            <option value="500" selected>标准</option>
-            <option value="600">中粗</option>
-            <option value="700">加粗</option>
-            <option value="800">特粗</option>
-          </select>
-        </div>
-
-        <!-- 7 套离线数字字体样本秒切条 -->
-        <div class="num-font-bar" id="numFontBar"></div>
-
-        <!-- 精密尺寸/宽窄/字距/旋转/照片融合微调 -->
-        <div class="num-sliders-grid">
-          <div class="num-sl-item">
-            <span>字号 <strong id="lblNumSize">56px</strong></span>
-            <div style="display:flex;align-items:center;gap:4px;">
-              <button class="mini-btn" id="btnNumSizeDec">−</button>
-              <input type="range" id="rngNumSize" min="14" max="220" value="56" style="flex:1;" />
-              <button class="mini-btn" id="btnNumSizeInc">+</button>
-            </div>
-          </div>
-          <div class="num-sl-item">
-            <span>宽窄比 <strong id="lblNumStretch">100%</strong></span>
-            <input type="range" id="rngNumStretch" min="60" max="140" value="100" />
-          </div>
-          <div class="num-sl-item">
-            <span>字间距 <strong id="lblNumSpacing">0px</strong></span>
-            <input type="range" id="rngNumSpacing" min="-6" max="18" value="0" />
-          </div>
-          <div class="num-sl-item">
-            <span>旋转 <strong id="lblNumRotate">0°</strong></span>
-            <input type="range" id="rngNumRotate" min="-15" max="15" step="0.5" value="0" />
-          </div>
-          <div class="num-sl-item">
-            <span>柔化 <strong id="lblNumBlur">0.3</strong></span>
-            <input type="range" id="rngNumBlur" min="0" max="20" value="3" />
-          </div>
-          <div class="num-sl-item">
-            <span>颗粒 <strong id="lblNumGrain">18</strong> / 透 <strong id="lblNumAlpha">96%</strong></span>
-            <div style="display:flex;gap:4px;">
-              <input type="range" id="rngNumGrain" min="0" max="80" value="18" style="width:50%;" />
-              <input type="range" id="rngNumAlpha" min="30" max="100" value="96" style="width:50%;" />
-            </div>
-          </div>
-        </div>
-
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-ghost btn-full" id="btnNumEditCancel">✕ 取消还原</button>
-          <button class="btn btn-primary btn-full" id="btnNumEditCommit">✓ 确认写入照片</button>
-        </div>
-      </div>
-    </footer>
-  </div>
-
   <!-- 弹窗：热更新 -->
   <div class="modal-mask" id="updateModal">
     <div class="modal-sheet">
@@ -1031,20 +926,19 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010126"></script>
-  <script src="./js/state.js?v=2027010126"></script>
-  <script src="./js/time-engine.js?v=2027010126"></script>
-  <script src="./js/settings.js?v=2027010126"></script>
-  <script src="./js/watermark-pack.js?v=2027010126"></script>
-  <script src="./js/watermark.js?v=2027010126"></script>
-  <script src="./js/batch-studio.js?v=2027010126"></script>
-  <script src="./js/collage-studio.js?v=2027010126"></script>
-  <script src="./js/eraser-studio.js?v=2027010126"></script>
-  <script src="./js/native-bridge.js?v=2027010126"></script>
-  <script src="./js/mp4-muxer.js?v=2027010126"></script>
-  <script src="./js/mp4-recorder.js?v=2027010126"></script>
-  <script src="./js/media.js?v=2027010126"></script>
-  <script src="./js/updater.js?v=2027010126"></script>
-  <script src="./js/app.js?v=2027010126"></script>
+  <script src="./js/config.js?v=2027010127"></script>
+  <script src="./js/state.js?v=2027010127"></script>
+  <script src="./js/time-engine.js?v=2027010127"></script>
+  <script src="./js/settings.js?v=2027010127"></script>
+  <script src="./js/watermark-pack.js?v=2027010127"></script>
+  <script src="./js/watermark.js?v=2027010127"></script>
+  <script src="./js/batch-studio.js?v=2027010127"></script>
+  <script src="./js/collage-studio.js?v=2027010127"></script>
+  <script src="./js/native-bridge.js?v=2027010127"></script>
+  <script src="./js/mp4-muxer.js?v=2027010127"></script>
+  <script src="./js/mp4-recorder.js?v=2027010127"></script>
+  <script src="./js/media.js?v=2027010127"></script>
+  <script src="./js/updater.js?v=2027010127"></script>
+  <script src="./js/app.js?v=2027010127"></script>
 </body>
 </html>

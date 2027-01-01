@@ -1224,7 +1224,6 @@
   settingsApi.init();
   if (YinjiApp.batch && YinjiApp.batch.init) YinjiApp.batch.init();
   if (YinjiApp.collageStudio && YinjiApp.collageStudio.init) YinjiApp.collageStudio.init();
-  if (YinjiApp.eraserStudio && YinjiApp.eraserStudio.init) YinjiApp.eraserStudio.init();
   renderPresets();
 
   const runtimeEl = $('lblRuntimeEnv');
@@ -1263,10 +1262,6 @@
     lastBackHandledAt = now;
 
     // 按视觉层级从最顶层弹窗开始逐层返回
-    if ($('eraserModal') && $('eraserModal').classList.contains('show')) {
-      if (YinjiApp.eraserStudio) YinjiApp.eraserStudio.close();
-      return;
-    }
     if ($('updateModal') && $('updateModal').classList.contains('show')) {
       $('updateModal').classList.remove('show');
       return;
