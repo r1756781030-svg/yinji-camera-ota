@@ -552,9 +552,22 @@
     else if (state.posY > 0.66) by = Math.min(H - padY - block.h, state.posY * H - block.h);
     else by = Math.max(padY, Math.min(H - padY - block.h, state.posY * H - block.h / 2));
 
+    const angle = YinjiApp.settingsApi ? YinjiApp.settingsApi.getEffectiveWatermarkAngle() : 0;
+
     c.save();
-    c.translate(bx, by);
-    renderTemplateBody(c, u, p, block);
+    if (angle === -90) {
+      // 横屏左转（对标图2右侧竖向排布水印）
+      c.translate(W - padX - block.h, H - padY);
+      c.rotate(-Math.PI / 2);
+      renderTemplateBody(c, u, p, block);
+    } else if (angle === 90) {
+      c.translate(padX + block.h, padY);
+      c.rotate(Math.PI / 2);
+      renderTemplateBody(c, u, p, block);
+    } else {
+      c.translate(bx, by);
+      renderTemplateBody(c, u, p, block);
+    }
     c.restore();
 
     if (state.note.trim()) {

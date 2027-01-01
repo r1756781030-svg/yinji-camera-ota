@@ -22,6 +22,7 @@
       camVideo.play().catch(() => {});
       state.camReady = true;
       $('camFallback').classList.remove('show');
+      if (YinjiApp.settingsApi) YinjiApp.settingsApi.startVoiceListener();
     };
   }
 
@@ -170,13 +171,36 @@
       const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(state.recChunks, { type: actualMime });
       const ts = formatDateParts(getActiveDate());
-      openResultModal(
-        'video',
-        blob,
-        `水印实拍_${ts.dateStr.replace(/-/g, '')}_${ts.h}${ts.m}${ts.s}.${ext}`,
-        '实拍水印视频已生成'
-      );
+      const fname = `水印实拍_${ts.dateStr.replace(/-/g, '')}_${ts.h}${ts.m}${ts.s}.${ext}`;
+      const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
+      if (!s.confirmAfterCapture && YinjiApp.native && YinjiApp.native.isNative()) {
+        state.lastBlob = blob;
+        state.lastFileName = fname;
+        state.lastMediaType = 'video';
+        YinjiApp.native.saveBlobToGallery(blob, fname, 'video', { silent: false });
+      } else {
+        openResultModal('video', blob, fname, '实拍水印视频已生成');
+      }
     };
+    // VIP 功能：同步录制无水印原视频（保存无水印视频开关开启时）
+    const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
+    state.rawRecorder = null;
+    state.rawChunks = [];
+    if (s.saveOrigVideo && state.camStream) {
+      try {
+        state.rawRecorder = new MediaRecorder(state.camStream, opts);
+        state.rawRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) state.rawChunks.push(ev.data);
+        };
+        state.rawRecorder.onstop = () => {
+          const rMime = state.rawRecorder.mimeType || mime || 'video/mp4';
+          const rExt = rMime.includes('mp4') ? 'mp4' : 'webm';
+          const rBlob = new Blob(state.rawChunks, { type: rMime });
+          YinjiApp.native.saveBlobToGallery(rBlob, `原视频_${Date.now()}.${rExt}`, 'video', { silent: true });
+        };
+        state.rawRecorder.start(250);
+      } catch {}
+    }
     state.mediaRecorder.start(250);
     state.isRecording = true;
     state.recStartMs = Date.now();
@@ -190,22 +214,46 @@
     if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
       state.mediaRecorder.stop();
     }
+    if (state.rawRecorder && state.rawRecorder.state !== 'inactive') {
+      try { state.rawRecorder.stop(); } catch {}
+    }
     state.isRecording = false;
     $('recBadge').classList.remove('show');
     const shutter = $('btnMainShutter');
     if (shutter) shutter.classList.remove('recording');
   }
 
-  function snapLivePhoto() {
+  async function snapLivePhoto() {
     if (!state.camReady) {
       showToast('请先开启摄像头');
       return;
     }
+    const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
+
+    // 拍照防抖：短暂停顿稳定画面
+    if (s.antiShake) {
+      await new Promise((r) => setTimeout(r, 180));
+    }
+
+    // 拍摄时刷新定位（后台非阻塞，避免卡住快门）
+    if (s.refreshLocOnSnap && s.locMode !== 'locked' && YinjiApp.triggerSilentLocationRefresh) {
+      YinjiApp.triggerSilentLocationRefresh();
+    }
+
+    // 拍照快门音效与闪白反馈
+    if (YinjiApp.settingsApi) YinjiApp.settingsApi.playShutterSound();
+    const flashEl = $('shutterFlash');
+    if (flashEl) {
+      flashEl.classList.add('blink');
+      setTimeout(() => flashEl.classList.remove('blink'), 110);
+    }
+
     const camVideo = $('camVideo');
     const mainCanvas = $('mainCanvas');
-    // 与预览画布保持 1:1 比例和所见即所得视角（高分辨率 1080 宽输出）
     const aspect = (mainCanvas.height || 1280) / (mainCanvas.width || 720);
-    const outW = 1080;
+    // 根据设置中的「照片分辨率」动态决定输出长边
+    const resMap = { '3840x2160': 2160, '2560x1440': 1440, '1920x1080': 1080, '1280x720': 720 };
+    const outW = resMap[s.photoRes] || 1440;
     const outH = Math.round(outW * aspect);
     const off = document.createElement('canvas');
     off.width = outW;
@@ -219,28 +267,46 @@
       octx.drawImage(camVideo, 0, 0, outW, outH);
     }
 
-    if ($('chkKeepOrig').checked) {
+    // VIP 功能：保存无水印原片
+    if (s.saveOrigPhoto) {
       off.toBlob(
         (b) => {
           if (b) YinjiApp.native.saveBlobToGallery(b, `原片_${Date.now()}.jpg`, 'image', { silent: true });
         },
         'image/jpeg',
-        0.96
+        s.antiShake ? 0.92 : 0.96
       );
     }
     drawWatermarkOnContext(octx, outW, outH);
     off.toBlob(
-      (blob) => {
+      async (blob) => {
+        if (!blob) return;
         const p = formatDateParts(getActiveDate());
-        openResultModal(
-          'image',
-          blob,
-          `水印拍照_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.jpg`,
-          '高清实拍水印照已生成'
-        );
+        const fname = `水印拍照_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.jpg`;
+        state.lastBlob = blob;
+        state.lastFileName = fname;
+        state.lastMediaType = 'image';
+        state.lastPhotoCanvas = off;
+
+        // 实时更新左下角相册缩略图
+        const url = URL.createObjectURL(blob);
+        const thumb = $('lastThumbImg');
+        const ph = $('lastThumbPlaceholder');
+        if (thumb) {
+          thumb.src = url;
+          thumb.classList.add('has-src');
+          if (ph) ph.style.display = 'none';
+        }
+
+        // 关闭「拍摄后手动确认」时：像真实相机一样直接静默入相册！开启时弹出确认与快速加字窗
+        if (!s.confirmAfterCapture && YinjiApp.native && YinjiApp.native.isNative()) {
+          await YinjiApp.native.saveBlobToGallery(blob, fname, 'image', { silent: false });
+        } else {
+          openResultModal('image', blob, fname, '拍摄后确认 · 可快速加字标注');
+        }
       },
       'image/jpeg',
-      0.96
+      s.antiShake ? 0.92 : 0.96
     );
   }
 
@@ -590,6 +656,10 @@
     const url = URL.createObjectURL(blob);
     const rv = $('resultVideo');
     const ri = $('resultImg');
+    const qaRow = $('quickAnnotateRow');
+    if (qaRow) qaRow.style.display = type === 'image' ? 'flex' : 'none';
+    if ($('inpQuickAnnotate')) $('inpQuickAnnotate').value = '';
+
     if (type === 'video') {
       ri.style.display = 'none';
       rv.style.display = 'block';

@@ -91,7 +91,7 @@
     const menuDot = $('menuBadgeDot');
     if (menuDot) {
       menuDot.classList.toggle('show', Boolean(pendingManifest));
-      menuDot.textContent = pendingManifest ? '新' : '';
+      menuDot.textContent = pendingManifest ? '1' : '';
     }
     if (verLabel) {
       verLabel.textContent = `v${cfg.APP_VERSION} (Build ${cfg.APP_BUILD})`;
@@ -239,8 +239,10 @@
       pill.onclick = () => {
         if (pendingManifest) {
           showUpdateModal(pendingManifest, pendingBaseUrl);
-        } else if ($('menuDrawer')) {
-          $('menuDrawer').classList.add('show');
+        } else if ($('settingsPage')) {
+          $('settingsPage').classList.add('show');
+          const sec = $('otaSection');
+          if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth' }), 80);
         } else {
           checkForUpdate({ manual: true });
         }

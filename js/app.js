@@ -5,6 +5,8 @@
   const { $, showToast } = YinjiApp;
   const { TEMPLATES, POS_MAP } = YinjiApp.config;
   const state = YinjiApp.state;
+  const settingsApi = YinjiApp.settingsApi;
+  const settings = settingsApi.settings;
   const { pad2, syncTimeDock, syncTimeModalUI, shiftBaseTime } = YinjiApp.time;
   const { drawWatermarkOnContext } = YinjiApp.watermark;
   const media = YinjiApp.media;
@@ -13,10 +15,9 @@
   const ctx = mainCanvas.getContext('2d', { alpha: false });
   const camVideo = $('camVideo');
   const srcVideo = $('srcVideo');
+  const cameraApp = $('cameraApp');
 
   let flashOn = false;
-
-  // ---------- 相机画面精准缩放绘制（1.0x 为真实自然视角，0.6x~1.0x 展示完整宽画幅，1.0x~5.0x 平滑变焦；水印绝不被放大） ----------
   let hwZoomSupported = false;
   let hwZoomMin = 1.0;
   let hwZoomMax = 1.0;
@@ -35,7 +36,6 @@
         hwZoomMax = caps.zoom.max;
         const hwTarget = Math.max(hwZoomMin, Math.min(hwZoomMax, targetZoom));
         track.applyConstraints({ advanced: [{ zoom: hwTarget }] }).catch(() => {});
-        // 若硬件已经完成了部分/全部变焦，返回剩余需要数码补足的倍数
         return targetZoom / hwTarget;
       }
     } catch {}
@@ -48,20 +48,15 @@
     const sh = videoEl.videoHeight || 1280;
     const z = Math.max(0.6, Math.min(5.0, Number(zoomVal || 1.0)));
 
-    // 计算「完整显示不裁切(contain)」与「铺满画面(cover)」两种基准缩放比
     const scaleContain = Math.min(cw / sw, ch / sh);
     const scaleCover = Math.max(cw / sw, ch / sh);
-
-    // 关键修正：如果传感器是 4:3/横屏导致 cover 比 contain 放大超过 1.35 倍，
-    // 1.0x 基准采用适度平衡视野（不再暴力放大 2~3 倍），0.6x 缩回完整广角视野，>1.0x 线性放大！
     const baseScale = Math.min(scaleCover, scaleContain * 1.18);
+
     let drawScale;
     if (z < 1.0) {
-      // 0.6x ~ 1.0x：从完整广角(scaleContain * 0.92)过渡到自然 1.0x
       const t = (z - 0.6) / 0.4;
       drawScale = scaleContain * (0.94 + 0.06 * t) + (baseScale - scaleContain) * Math.max(0, t);
     } else {
-      // 若硬件变焦已生效，仅对超出硬件上限的部分做平滑数码变焦
       const digitalFactor = hwZoomSupported ? Math.max(1.0, z / Math.max(1.0, hwZoomMax)) : z;
       drawScale = baseScale * digitalFactor;
     }
@@ -71,11 +66,57 @@
     const dx = (cw - dw) / 2;
     const dy = (ch - dh) / 2;
 
+    targetCtx.save();
     targetCtx.fillStyle = '#000000';
     targetCtx.fillRect(0, 0, cw, ch);
+
+    // 电子屏拍摄优化：轻度平滑去摩尔纹与对比增强
+    if (settings.screenOptimize) {
+      targetCtx.filter = 'contrast(1.06) saturate(1.04) blur(0.35px)';
+    }
+
+    // 自拍镜像：前置摄像头水平镜像人像，但水印文字保持正向可读
+    if (state.facingMode === 'user' && settings.selfieMirror) {
+      targetCtx.translate(cw, 0);
+      targetCtx.scale(-1, 1);
+    }
+
     targetCtx.drawImage(videoEl, 0, 0, sw, sh, dx, dy, dw, dh);
+    targetCtx.restore();
   }
   YinjiApp.drawCameraWithZoom = drawCameraWithZoom;
+
+  // ---------- 拍摄参考线绘制（无 / 九宫格 / 安全边距 / 十字中心） ----------
+  function drawGuideOverlay(c, cw, ch) {
+    const mode = settings.guideMode || 'none';
+    if (mode === 'none') return;
+    c.save();
+    c.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    c.lineWidth = 1.5;
+    if (mode === 'grid') {
+      c.beginPath();
+      c.moveTo(cw / 3, 0); c.lineTo(cw / 3, ch);
+      c.moveTo((cw * 2) / 3, 0); c.lineTo((cw * 2) / 3, ch);
+      c.moveTo(0, ch / 3); c.lineTo(cw, ch / 3);
+      c.moveTo(0, (ch * 2) / 3); c.lineTo(cw, (ch * 2) / 3);
+      c.stroke();
+    } else if (mode === 'margin') {
+      const mx = cw * 0.04;
+      const my = ch * 0.04;
+      c.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+      c.setLineDash([8, 6]);
+      c.strokeRect(mx, my, cw - mx * 2, ch - my * 2);
+      c.setLineDash([]);
+    } else if (mode === 'cross') {
+      const cx = cw / 2;
+      const cy = ch / 2;
+      c.beginPath();
+      c.moveTo(cx - 28, cy); c.lineTo(cx + 28, cy);
+      c.moveTo(cx, cy - 28); c.lineTo(cx, cy + 28);
+      c.stroke();
+    }
+    c.restore();
+  }
 
   // ---------- 主渲染循环 ----------
   function renderFrame() {
@@ -87,14 +128,11 @@
     let ch = 1280;
 
     if (state.mode === 'camera') {
-      // 相机模式：画布严格匹配手机取景框真实比例（1:1 CSS 像素，零拉伸、水印不放大！）
       const rw = (shell && shell.clientWidth) || 390;
-      const rh = (shell && shell.clientHeight) || 700;
+      const rh = (shell && shell.clientHeight) || 640;
       cw = 720;
-      ch = Math.max(480, Math.round(cw * (rh / rw)));
-      if (state.camReady && camVideo.videoWidth > 0) {
-        src = camVideo;
-      }
+      ch = Math.max(460, Math.round(cw * (rh / rw)));
+      if (state.camReady && camVideo.videoWidth > 0) src = camVideo;
     } else if (state.mode === 'video') {
       if (state.vidLoaded && srcVideo.videoWidth > 0) {
         src = srcVideo;
@@ -143,21 +181,12 @@
         : state.mode === 'photo'
           ? '点击下方「选照片」导入图片或生成拼图'
           : '正在启动摄像头取景...';
-      ctx.fillText(tip, cw / 2, ch * 0.42);
+      ctx.fillText(tip, cw / 2, ch * 0.44);
       ctx.textAlign = 'left';
     }
 
+    drawGuideOverlay(ctx, cw, ch);
     state.lastWmBox = drawWatermarkOnContext(ctx, cw, ch);
-
-    if (state.showGuide) {
-      const mx = cw * 0.036;
-      const my = ch * 0.036;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
-      ctx.strokeRect(mx, my, cw - mx * 2, ch - my * 2);
-      ctx.setLineDash([]);
-    }
     ctx.restore();
 
     if (state.isRecording) {
@@ -172,7 +201,7 @@
     requestAnimationFrame(renderFrame);
   }
 
-  // ---------- 精准命中水印才可拖拽（空白处滑动绝不移动水印）+ 双指捏合缩放 ----------
+  // ---------- 精准命中水印才可拖拽 + 双指捏合缩放 ----------
   let draggingWm = false;
   let dragMoved = false;
   let dragStartClientX = 0;
@@ -182,7 +211,6 @@
   let dragOrigPosX = 0.04;
   let dragOrigPosY = 0.96;
 
-  // 将屏幕触摸坐标精准映射到 mainCanvas 内部坐标（object-fit: contain 精确映射）
   function clientToCanvasPoint(clientX, clientY) {
     const rect = mainCanvas.getBoundingClientRect();
     const cw = mainCanvas.width || 720;
@@ -200,7 +228,7 @@
   function isHitWatermark(cx, cy) {
     const box = state.lastWmBox;
     if (!box) return false;
-    const pad = 20; // 适度放大命中边缘方便单指抓起，但绝不影响画布其他区域
+    const pad = 18;
     return (
       cx >= box.x - pad &&
       cx <= box.x + box.w + pad &&
@@ -209,7 +237,6 @@
     );
   }
 
-  // 双指捏合缩放追踪
   const activePointers = new Map();
   let pinchStartDist = 0;
   let pinchStartZoom = 1.0;
@@ -235,7 +262,6 @@
   mainCanvas.addEventListener('pointerdown', (e) => {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    // 双指进入捏合缩放，立刻取消任何水印拖拽
     if (activePointers.size >= 2) {
       draggingWm = false;
       const pts = Array.from(activePointers.values());
@@ -268,16 +294,12 @@
     if (activePointers.size >= 2 && state.mode === 'camera') {
       const pts = Array.from(activePointers.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (pinchStartDist > 0) {
-        setZoomLevel(pinchStartZoom * (dist / pinchStartDist), true);
-      }
+      if (pinchStartDist > 0) setZoomLevel(pinchStartZoom * (dist / pinchStartDist), true);
       return;
     }
 
     if (!draggingWm) return;
-    if (!dragMoved && Math.hypot(e.clientX - dragStartClientX, e.clientY - dragStartClientY) < 6) {
-      return;
-    }
+    if (!dragMoved && Math.hypot(e.clientX - dragStartClientX, e.clientY - dragStartClientY) < 6) return;
     dragMoved = true;
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
     const dx = (pt.cx - dragStartCanvasX) / pt.cw;
@@ -294,13 +316,13 @@
   global.addEventListener('pointerup', endPointer);
   global.addEventListener('pointercancel', endPointer);
 
-  // ---------- 底部四栏导航（照片编辑 | 视频 | 照片 | 拼图汇报） ----------
+  // ---------- 底部四栏导航（严格复刻图1视频模式 vs 图2照片纯白底栏模式） ----------
   function setNav(nav) {
+    settingsApi.saveLastNav(nav);
     document.querySelectorAll('.bottom-tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.nav === nav);
     });
 
-    const shutter = $('btnMainShutter');
     const videoBar = $('videoBar');
     const photoBar = $('photoBar');
     const btnImportVid = $('btnImportLocalVideo');
@@ -311,8 +333,7 @@
       const wasCamera = state.mode === 'camera';
       state.mode = 'camera';
       state.cameraAction = 'video';
-      mainCanvas.classList.remove('contain-mode');
-      shutter.classList.remove('photo-mode');
+      cameraApp.classList.remove('mode-photo-sheet');
       videoBar.classList.remove('show');
       photoBar.classList.remove('show');
       btnImportVid.style.display = 'inline-flex';
@@ -327,8 +348,7 @@
       const wasCamera = state.mode === 'camera';
       state.mode = 'camera';
       state.cameraAction = 'photo';
-      mainCanvas.classList.remove('contain-mode');
-      shutter.classList.add('photo-mode');
+      cameraApp.classList.add('mode-photo-sheet');
       videoBar.classList.remove('show');
       photoBar.classList.remove('show');
       btnImportVid.style.display = 'none';
@@ -341,8 +361,7 @@
 
     if (nav === 'photoEdit' || nav === 'collage') {
       state.mode = 'photo';
-      mainCanvas.classList.add('contain-mode');
-      shutter.classList.add('photo-mode');
+      cameraApp.classList.add('mode-photo-sheet');
       videoBar.classList.remove('show');
       photoBar.classList.add('show');
       btnImportVid.style.display = 'none';
@@ -358,7 +377,7 @@
 
   function enterImportedVideoMode() {
     state.mode = 'video';
-    mainCanvas.classList.add('contain-mode');
+    cameraApp.classList.remove('mode-photo-sheet');
     $('videoBar').classList.add('show');
     $('photoBar').classList.remove('show');
     $('btnImportLocalVideo').style.display = 'inline-flex';
@@ -372,7 +391,7 @@
     btn.onclick = () => setNav(btn.dataset.nav);
   });
 
-  // ---------- 抽屉开关 ----------
+  // ---------- 抽屉与全屏设置页 ----------
   function openWmDrawer(targetPane) {
     $('wmDrawer').classList.add('show');
     if (targetPane) {
@@ -380,25 +399,22 @@
       document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === targetPane));
     }
   }
+  YinjiApp.openWmDrawer = openWmDrawer;
+
   $('btnOpenWmDrawer').onclick = () => openWmDrawer('paneTpl');
   $('btnQuickContent').onclick = () => openWmDrawer('paneContent');
   $('btnCloseWmDrawer').onclick = () => $('wmDrawer').classList.remove('show');
 
-  $('btnOpenMenu').onclick = () => $('menuDrawer').classList.add('show');
-  $('btnCloseMenu').onclick = () => $('menuDrawer').classList.remove('show');
+  $('btnOpenMenu').onclick = () => $('settingsPage').classList.add('show');
+  $('btnCloseSettings').onclick = () => $('settingsPage').classList.remove('show');
   $('btnTopVerify').onclick = () => {
-    showToast(`🛡️ 防伪码 ${state.antiCode} · 时间真实可验（点击可自定义）`);
+    showToast(`🛡️ 防伪码 ${state.antiCode} · 时间真实可验`);
     openWmDrawer('paneStyle');
   };
 
-  // 点击遮罩空白处关闭抽屉
-  ['wmDrawer', 'menuDrawer', 'timeModal'].forEach((id) => {
+  ['wmDrawer', 'timeModal'].forEach((id) => {
     const el = $(id);
-    if (el) {
-      el.addEventListener('click', (e) => {
-        if (e.target === el) el.classList.remove('show');
-      });
-    }
+    if (el) el.addEventListener('click', (e) => { if (e.target === el) el.classList.remove('show'); });
   });
 
   document.querySelectorAll('.sub-tab').forEach((btn) => {
@@ -410,7 +426,7 @@
     };
   });
 
-  // ---------- 顶部闪光灯/补光灯 ----------
+  // ---------- 闪光灯 ----------
   $('btnFlashToggle').onclick = async () => {
     flashOn = !flashOn;
     const slash = $('flashSlash');
@@ -426,7 +442,7 @@
     showToast(flashOn ? '当前镜头不支持硬件常亮灯' : '已关闭闪光灯');
   };
 
-  // ---------- 右侧悬浮栏：点击直达 2x / 1x / 广角(0.6x) + 上下滑动平滑无级缩放（0.6x~5.0x） ----------
+  // ---------- 变焦栏（支持视频竖滑 & 照片横滑连续无级缩放 0.6x~5.0x） ----------
   function syncZoomUI() {
     const z = Number(state.zoomLevel || 1.0);
     const isHigh = z >= 1.5;
@@ -444,8 +460,9 @@
 
   let zoomSlideActive = false;
   let zoomSlideMoved = false;
-  let zoomSlideStartY = 0;
-  let zoomSlideStartVal = 1.0;
+  let zoomStartX = 0;
+  let zoomStartY = 0;
+  let zoomStartVal = 1.0;
 
   const zoomZone = $('zoomTouchZone');
   if (zoomZone) {
@@ -453,8 +470,9 @@
       e.stopPropagation();
       zoomSlideActive = true;
       zoomSlideMoved = false;
-      zoomSlideStartY = e.clientY;
-      zoomSlideStartVal = Number(state.zoomLevel || 1.0);
+      zoomStartX = e.clientX;
+      zoomStartY = e.clientY;
+      zoomStartVal = Number(state.zoomLevel || 1.0);
       if (zoomZone.setPointerCapture) {
         try { zoomZone.setPointerCapture(e.pointerId); } catch {}
       }
@@ -462,10 +480,11 @@
     zoomZone.addEventListener('pointermove', (e) => {
       if (!zoomSlideActive) return;
       e.stopPropagation();
-      const dy = zoomSlideStartY - e.clientY; // 上滑放大(最高5.0x)，下滑缩小(最低0.6x广角)
-      if (!zoomSlideMoved && Math.abs(dy) < 5) return;
+      const isHorizontal = cameraApp.classList.contains('mode-photo-sheet');
+      const delta = isHorizontal ? (zoomStartX - e.clientX) : (zoomStartY - e.clientY);
+      if (!zoomSlideMoved && Math.abs(delta) < 5) return;
       zoomSlideMoved = true;
-      setZoomLevel(zoomSlideStartVal + dy / 50, true);
+      setZoomLevel(zoomStartVal + delta / 50, true);
     });
     const endZoomSlide = (e) => {
       if (!zoomSlideActive) return;
@@ -492,8 +511,31 @@
     setZoomLevel(0.6, true);
   };
 
-  // ---------- 主快门与相册缩略图 ----------
-  $('btnMainShutter').onclick = () => {
+  // ---------- 主快门（支持照片模式下「长按拍视频」） ----------
+  const shutterBtn = $('btnMainShutter');
+  let longPressTimer = null;
+  let longPressStartedRec = false;
+
+  shutterBtn.addEventListener('pointerdown', (e) => {
+    longPressStartedRec = false;
+    if (state.mode === 'camera' && state.cameraAction === 'photo' && settings.longPressVideo && !state.isRecording) {
+      longPressTimer = setTimeout(() => {
+        longPressStartedRec = true;
+        media.startLiveRecording();
+      }, 360);
+    }
+  });
+
+  function finishShutterPress() {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+    if (longPressStartedRec) {
+      longPressStartedRec = false;
+      if (state.isRecording) media.stopLiveRecording();
+      return;
+    }
     if (state.mode === 'video') {
       media.exportWatermarkedVideo();
       return;
@@ -503,13 +545,19 @@
       else media.exportAllPhotos();
       return;
     }
-    // 实时相机模式
     if (state.cameraAction === 'video') {
       state.isRecording ? media.stopLiveRecording() : media.startLiveRecording();
     } else {
       media.snapLivePhoto();
     }
-  };
+  }
+
+  shutterBtn.addEventListener('pointerup', finishShutterPress);
+  shutterBtn.addEventListener('pointercancel', () => {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+    if (longPressStartedRec && state.isRecording) media.stopLiveRecording();
+    longPressStartedRec = false;
+  });
 
   $('btnAlbumEntry').onclick = () => {
     if (state.lastBlob) {
@@ -524,6 +572,39 @@
       $('filePhotos').click();
     }
   };
+
+  // ---------- 拍摄后快速加字标注 ----------
+  if ($('btnApplyQuickAnnotate')) {
+    $('btnApplyQuickAnnotate').onclick = () => {
+      const txt = ($('inpQuickAnnotate').value || '').trim();
+      if (!txt || !state.lastPhotoCanvas) {
+        showToast('请输入要叠加的标注文字');
+        return;
+      }
+      const c = state.lastPhotoCanvas;
+      const cx = c.getContext('2d');
+      const fs = Math.round(c.width * 0.042);
+      cx.save();
+      cx.font = `700 ${fs}px -apple-system, "PingFang SC", sans-serif`;
+      const tw = cx.measureText(txt).width;
+      const pad = Math.round(fs * 0.55);
+      const x = Math.round(c.width * 0.04);
+      const y = Math.round(c.height * 0.05);
+      cx.fillStyle = 'rgba(239, 68, 68, 0.9)';
+      YinjiApp.watermark.roundRect(cx, x, y, tw + pad * 2, fs + pad * 1.3, 10);
+      cx.fill();
+      cx.fillStyle = '#ffffff';
+      cx.textBaseline = 'middle';
+      cx.fillText(txt, x + pad, y + (fs + pad * 1.3) / 2);
+      cx.restore();
+      c.toBlob((blob) => {
+        if (!blob) return;
+        state.lastBlob = blob;
+        $('resultImg').src = URL.createObjectURL(blob);
+        showToast('✅ 已叠加文字标注，点击保存即可入相册');
+      }, 'image/jpeg', 0.96);
+    };
+  }
 
   // ---------- 模板卡片与表单绑定 ----------
   function buildTemplateCards() {
@@ -556,7 +637,6 @@
   $('inpAntiCode').oninput = (e) => { state.antiCode = e.target.value; };
   $('chkShowBadge').onchange = (e) => { state.showBadge = e.target.checked; };
   $('chkHighContrast').onchange = (e) => { state.highContrastBg = e.target.checked; };
-  $('chkGuide').onchange = (e) => { state.showGuide = e.target.checked; };
   $('rngScale').oninput = (e) => {
     state.scale = e.target.value / 100;
     $('lblScale').textContent = e.target.value + '%';
@@ -668,21 +748,29 @@
     $('inpAntiCode').value = s;
   };
 
-  // ---------- 统一实时定位触发（取景器右侧圆标 + 抽屉定位按钮共用） ----------
-  async function triggerRealLocation() {
+  // ---------- 实时定位与静默刷新 ----------
+  let lastLocAt = 0;
+  async function triggerRealLocation(silent = false) {
+    if (settings.locMode === 'locked') {
+      if (!silent) showToast('当前已在设置中锁定地点，如需更新请切换定位设置');
+      return;
+    }
     const btn = $('btnGetGPS');
     const railBtn = $('btnQuickLocate');
     const hint = $('locStatusHint');
-    if (btn) { btn.textContent = '📡 定位中...'; btn.disabled = true; }
-    if (railBtn) railBtn.classList.add('spinning');
-    if (hint) {
-      hint.style.display = 'block';
-      hint.style.color = '#93c5fd';
-      hint.textContent = '正在获取手机坐标并解析中文地名...';
+    if (!silent) {
+      if (btn) { btn.textContent = '📡 定位中...'; btn.disabled = true; }
+      if (railBtn) railBtn.classList.add('spinning');
+      if (hint) {
+        hint.style.display = 'block';
+        hint.style.color = '#93c5fd';
+        hint.textContent = '正在获取手机坐标并解析中文地名...';
+      }
+      showToast('正在定位并解析当前中文地点...');
     }
-    showToast('正在定位并解析当前中文地点...');
     try {
       const loc = await YinjiApp.native.getCurrentLocation();
+      lastLocAt = Date.now();
       const latStr = `${Math.abs(loc.latitude).toFixed(4)}°${loc.latitude >= 0 ? 'N' : 'S'}`;
       const lngStr = `${Math.abs(loc.longitude).toFixed(4)}°${loc.longitude >= 0 ? 'E' : 'W'}`;
       const altStr = loc.altitude !== null && loc.altitude !== 0 ? `${Math.round(loc.altitude)}m` : '20m';
@@ -695,21 +783,26 @@
         hint.style.color = '#86efac';
         hint.textContent = `✅ 已更新（${loc.source || '定位'}）：${loc.address}`;
       }
-      showToast(`📍 ${loc.address}`, 3000);
+      if (!silent) showToast(`📍 ${loc.address}`, 3000);
     } catch (err) {
-      const msg = (err && err.message) || '定位失败，请检查系统定位开关与权限';
-      if (hint) {
-        hint.style.color = '#fca5a5';
-        hint.textContent = `⚠️ ${msg}`;
+      if (!silent) {
+        const msg = (err && err.message) || '定位失败，请检查系统定位开关与权限';
+        if (hint) {
+          hint.style.color = '#fca5a5';
+          hint.textContent = `⚠️ ${msg}`;
+        }
+        showToast(`⚠️ ${msg}`, 3600);
       }
-      showToast(`⚠️ ${msg}`, 3600);
     } finally {
       if (btn) { btn.textContent = '📍 实时定位'; btn.disabled = false; }
       if (railBtn) railBtn.classList.remove('spinning');
     }
   }
-  $('btnGetGPS').onclick = triggerRealLocation;
-  $('btnQuickLocate').onclick = triggerRealLocation;
+  YinjiApp.triggerSilentLocationRefresh = () => {
+    if (Date.now() - lastLocAt > 60000) triggerRealLocation(true);
+  };
+  $('btnGetGPS').onclick = () => triggerRealLocation(false);
+  $('btnQuickLocate').onclick = () => triggerRealLocation(false);
 
   // ---------- 改时间弹窗 ----------
   $('btnOpenTimeModal').onclick = () => {
@@ -758,17 +851,17 @@
     const list = $('presetList');
     const presets = YinjiApp.storage.getPresets();
     if (!presets.length) {
-      list.innerHTML = '<div style="font-size:12px;color:var(--muted);">暂无预设，点击右上角「存当前为预设」可快速保存当前模板与地点。</div>';
+      list.innerHTML = '<div style="font-size:12px;color:#9ca3af;">暂无预设，点击右上角「存当前为预设」可一键保存模板与地点。</div>';
       return;
     }
     list.innerHTML = '';
     presets.forEach((pr, idx) => {
       const row = document.createElement('div');
-      row.className = 'switch-row';
-      row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${pr.name}</span>
-        <div style="display:flex;gap:6px;">
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;background:#f5f6f8;border-radius:8px;padding:8px 10px;gap:8px;';
+      row.innerHTML = `<span style="font-size:13px;color:#1f2937;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${pr.name}</span>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
           <button class="mini-btn" data-load="${idx}" style="background:var(--primary);">应用</button>
-          <button class="mini-btn" data-del="${idx}" style="color:#f87171;">删</button>
+          <button class="mini-btn" data-del="${idx}" style="background:#fee2e2;color:#dc2626;">删</button>
         </div>`;
       list.appendChild(row);
     });
@@ -786,7 +879,7 @@
         $('inpAccent').value = state.accent;
         buildTemplateCards();
         showToast('已应用预设：' + pr.name);
-        $('menuDrawer').classList.remove('show');
+        $('settingsPage').classList.remove('show');
       };
     });
     list.querySelectorAll('[data-del]').forEach((b) => {
@@ -823,6 +916,8 @@
     showToast('当前水印预设已保存');
   };
 
+  // ---------- 启动初始化 ----------
+  settingsApi.init();
   renderPresets();
 
   const runtimeEl = $('lblRuntimeEnv');
@@ -832,10 +927,14 @@
 
   if (document.fonts && typeof document.fonts.load === 'function') {
     Promise.all([
-      document.fonts.load('500 80px "YinjiDIN"'),
-      document.fonts.load('600 24px "YinjiDIN"')
+      document.fonts.load('500 62px "YinjiDIN"'),
+      document.fonts.load('600 22px "YinjiDIN"')
     ]).catch(() => {});
   }
+
+  // 根据「默认启动上次页面」恢复上次停留在视频或照片页
+  const initialNav = settings.restoreLastPage ? settingsApi.getLastNav() : 'videoCam';
+  setNav(initialNav === 'photoCam' ? 'photoCam' : 'videoCam');
 
   YinjiApp.updater.init();
   media.startCamera();
