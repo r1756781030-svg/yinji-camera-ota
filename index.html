@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon-512.png" />
   <title>锐印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010123" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010124" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -157,14 +157,15 @@
         <div class="lc-slots" id="liveCollageSlots"></div>
       </div>
 
-      <!-- 照片编辑 / 批量加字 / 批量加水印 / 拼图模式工具条 -->
+      <!-- 照片编辑 / 去水印 / 批量加字 / 批量加水印 / 拼图模式工具条 -->
       <div class="photo-hud-bar" id="photoBar">
         <div id="photoStrip" class="photo-strip" style="display:none;"></div>
         <div class="batch-tool-row">
-          <button class="batch-tool-btn" id="btnPickPhotos">📂 多选照片</button>
-          <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 批量加字</button>
-          <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 批量水印</button>
-          <button class="batch-tool-btn danger" id="btnClearPhotos">🗑️ 清空</button>
+          <button class="batch-tool-btn" id="btnPickPhotos">📂 多选图</button>
+          <button class="batch-tool-btn eraser-btn" id="btnOpenEraser">🪄 去水印</button>
+          <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 批量字</button>
+          <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 批量印</button>
+          <button class="batch-tool-btn danger" id="btnClearPhotos" title="清空全部照片">🗑️</button>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <button class="btn btn-primary" id="btnExportPhotos" style="flex:1;padding:8px 8px;font-size:12px;">💾 批量导出</button>
@@ -439,6 +440,7 @@
   <input type="file" id="fileNativePhoto" class="hidden-input" accept="image/*" capture="environment" />
   <input type="file" id="filePhotos" class="hidden-input" accept="image/*" multiple />
   <input type="file" id="fileLogo" class="hidden-input" accept="image/*" />
+  <input type="file" id="fileEraserPick" class="hidden-input" accept="image/*" />
 
   <!-- 抽屉：水印模板 / 地点内容 / 外观角标 -->
   <div class="modal-mask" id="wmDrawer">
@@ -900,6 +902,47 @@
     </div>
   </div>
 
+  <!-- 全屏工作台：🪄 专业照片去水印 -->
+  <div class="eraser-modal" id="eraserModal">
+    <header class="eraser-topbar">
+      <button class="eraser-top-btn" id="btnCloseEraser" aria-label="返回">←</button>
+      <div style="font-size:15px;font-weight:800;color:#fff;">🪄 照片去水印</div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="eraser-top-btn" id="btnEraserUndo" disabled>↩️ 撤销</button>
+        <button class="eraser-top-btn" id="btnEraserReset" disabled>↺ 还原</button>
+        <button class="eraser-top-btn" id="btnEraserCompare">👁️ 对比</button>
+      </div>
+    </header>
+
+    <div class="eraser-stage">
+      <canvas id="eraserCanvas"></canvas>
+      <div class="eraser-tip-pill" id="eraserTipText">🖌️ 手指涂抹旧水印松手自动消除 · 双指可放大精修</div>
+    </div>
+
+    <footer class="eraser-bottom">
+      <div class="eraser-tools-row">
+        <button class="eraser-tool-btn active" data-eraser-tool="brush">🖌️ 画笔涂抹</button>
+        <button class="eraser-tool-btn" data-eraser-tool="rect">⬜ 框选整块</button>
+        <button class="eraser-tool-btn" data-eraser-tool="clone">🎯 仿制印章</button>
+        <button class="eraser-tool-btn" id="btnCloneRepick" style="display:none;color:#86efac;">重选点</button>
+      </div>
+
+      <div class="eraser-slider-row">
+        <span style="font-size:11.5px;color:#cbd5e1;white-space:nowrap;">笔刷 <strong id="lblEraserSize">34px</strong></span>
+        <input type="range" id="rngEraserSize" min="12" max="80" value="34" style="flex:1;accent-color:#f59e0b;" />
+        <select class="inp" id="selEraserMode" style="width:auto;padding:5px 8px;font-size:11.5px;">
+          <option value="smart">🧠 智能纹理修补</option>
+          <option value="smooth">✨ 柔和渐变平滑</option>
+        </select>
+      </div>
+
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-ghost btn-full" id="btnEraserSaveOnly">💾 存纯净图到相册</button>
+        <button class="btn btn-green btn-full" id="btnEraserApply">✅ 应用并换新水印</button>
+      </div>
+    </footer>
+  </div>
+
   <!-- 弹窗：热更新 -->
   <div class="modal-mask" id="updateModal">
     <div class="modal-sheet">
@@ -926,19 +969,20 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010123"></script>
-  <script src="./js/state.js?v=2027010123"></script>
-  <script src="./js/time-engine.js?v=2027010123"></script>
-  <script src="./js/settings.js?v=2027010123"></script>
-  <script src="./js/watermark-pack.js?v=2027010123"></script>
-  <script src="./js/watermark.js?v=2027010123"></script>
-  <script src="./js/batch-studio.js?v=2027010123"></script>
-  <script src="./js/collage-studio.js?v=2027010123"></script>
-  <script src="./js/native-bridge.js?v=2027010123"></script>
-  <script src="./js/mp4-muxer.js?v=2027010123"></script>
-  <script src="./js/mp4-recorder.js?v=2027010123"></script>
-  <script src="./js/media.js?v=2027010123"></script>
-  <script src="./js/updater.js?v=2027010123"></script>
-  <script src="./js/app.js?v=2027010123"></script>
+  <script src="./js/config.js?v=2027010124"></script>
+  <script src="./js/state.js?v=2027010124"></script>
+  <script src="./js/time-engine.js?v=2027010124"></script>
+  <script src="./js/settings.js?v=2027010124"></script>
+  <script src="./js/watermark-pack.js?v=2027010124"></script>
+  <script src="./js/watermark.js?v=2027010124"></script>
+  <script src="./js/batch-studio.js?v=2027010124"></script>
+  <script src="./js/collage-studio.js?v=2027010124"></script>
+  <script src="./js/eraser-studio.js?v=2027010124"></script>
+  <script src="./js/native-bridge.js?v=2027010124"></script>
+  <script src="./js/mp4-muxer.js?v=2027010124"></script>
+  <script src="./js/mp4-recorder.js?v=2027010124"></script>
+  <script src="./js/media.js?v=2027010124"></script>
+  <script src="./js/updater.js?v=2027010124"></script>
+  <script src="./js/app.js?v=2027010124"></script>
 </body>
 </html>
