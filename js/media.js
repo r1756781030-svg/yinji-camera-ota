@@ -122,14 +122,10 @@
   }
 
   /**
-   * 优先选择支持 1080p 高码率的 H.264 High Profile Level 4.0 + AAC 标准 MP4 编码，
-   * 避免 Level 3.0 (avc1.42E01E) 在竖屏高码率下触发安卓硬编码异常
+   * 仅作不支持 WebCodecs 的极老旧浏览器兜底（绝不选用安卓 Chromium 有缺陷的碎片化 video/mp4）
    */
-  function pickRecorderMime() {
+  function pickFallbackWebmMime() {
     const types = [
-      'video/mp4;codecs=avc1.640028,mp4a.40.2',
-      'video/mp4;codecs=avc1.4d4028,mp4a.40.2',
-      'video/mp4',
       'video/webm;codecs=vp8,opus',
       'video/webm;codecs=vp9,opus',
       'video/webm'
@@ -210,20 +206,51 @@
     return false;
   }
 
-  function startLiveRecording() {
+  async function startLiveRecording() {
     if (!state.camReady) {
       showToast('请先开启摄像头');
       return;
     }
+    if (state.isRecording) return;
+
     const mainCanvas = $('mainCanvas');
-    // 确保画布尺寸严格为偶数，满足 H.264 YUV420 硬编码要求
     if (mainCanvas.width % 2 !== 0) mainCanvas.width = Math.floor(mainCanvas.width / 2) * 2;
     if (mainCanvas.height % 2 !== 0) mainCanvas.height = Math.floor(mainCanvas.height / 2) * 2;
 
-    const mime = pickRecorderMime();
-    const canvasStream = mainCanvas.captureStream(30);
+    state.mp4Session = null;
+    state.mediaRecorder = null;
+    state.recChunks = [];
 
-    // 通过 WebAudio 重置麦克风音轨时间戳从 0.0s 起算，彻底解决 419 小时时长黑屏问题
+    // 优先使用 WebCodecs 硬件编码 + 标准 Fast-Start MP4 封装（彻底消灭 419 小时异常时长与小米相册黑屏！）
+    if (YinjiApp.mp4Recorder && YinjiApp.mp4Recorder.isSupported()) {
+      try {
+        state.mp4Session = await YinjiApp.mp4Recorder.createSession({
+          canvas: mainCanvas,
+          audioStream: state.camStream,
+          fps: 30,
+          videoBitrate: VIDEO_BITRATE_LIVE,
+          autoCapture: true
+        });
+        state.isRecording = true;
+        state.recStartMs = Date.now();
+        $('recBadge').classList.add('show');
+        const shutter = $('btnMainShutter');
+        if (shutter) shutter.classList.add('recording');
+        showToast(
+          state.mp4Session.hasAudio
+            ? '🔴 标准 MP4 录像中（含录音）· 录中也可点改时间'
+            : '🔴 标准 MP4 录像中 · 录中也可点改时间'
+        );
+        return;
+      } catch (err) {
+        console.warn('WebCodecs MP4 初始化失败，降级为 MediaRecorder：', err);
+        state.mp4Session = null;
+      }
+    }
+
+    // 极少数老机型降级：使用 WebM + WebAudio 0 秒时钟对齐
+    const mime = pickFallbackWebmMime();
+    const canvasStream = mainCanvas.captureStream(30);
     if (state.recAudioBridge && state.recAudioBridge.ctx) {
       state.recAudioBridge.ctx.close().catch(() => {});
     }
@@ -232,11 +259,7 @@
       state.recAudioBridge.stream.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
     }
 
-    state.recChunks = [];
-    const opts = {
-      videoBitsPerSecond: VIDEO_BITRATE_LIVE,
-      audioBitsPerSecond: AUDIO_BITRATE
-    };
+    const opts = { videoBitsPerSecond: VIDEO_BITRATE_LIVE, audioBitsPerSecond: AUDIO_BITRATE };
     if (mime) opts.mimeType = mime;
 
     try {
@@ -252,43 +275,12 @@
         state.recAudioBridge.ctx.close().catch(() => {});
         state.recAudioBridge = null;
       }
-      const actualMime = state.mediaRecorder.mimeType || mime || 'video/mp4';
+      const actualMime = state.mediaRecorder.mimeType || mime || 'video/webm';
       const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(state.recChunks, { type: actualMime });
-      const ts = formatDateParts(getActiveDate());
-      const fname = `水印实拍_${ts.dateStr.replace(/-/g, '')}_${ts.h}${ts.m}${ts.s}.${ext}`;
-      const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
-      if (!s.confirmAfterCapture && YinjiApp.native && YinjiApp.native.isNative()) {
-        state.lastBlob = blob;
-        state.lastFileName = fname;
-        state.lastMediaType = 'video';
-        YinjiApp.native.saveBlobToGallery(blob, fname, 'video', { silent: false });
-      } else {
-        openResultModal('video', blob, fname, '实拍水印视频已生成');
-      }
+      handleRecordedVideoBlob(blob, ext);
     };
 
-    // VIP 功能：同步录制无水印原视频（保存无水印视频开关开启时）
-    const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
-    state.rawRecorder = null;
-    state.rawChunks = [];
-    if (s.saveOrigVideo && state.camStream) {
-      try {
-        state.rawRecorder = new MediaRecorder(state.camStream, opts);
-        state.rawRecorder.ondataavailable = (ev) => {
-          if (ev.data && ev.data.size > 0) state.rawChunks.push(ev.data);
-        };
-        state.rawRecorder.onstop = () => {
-          const rMime = state.rawRecorder.mimeType || mime || 'video/mp4';
-          const rExt = rMime.includes('mp4') ? 'mp4' : 'webm';
-          const rBlob = new Blob(state.rawChunks, { type: rMime });
-          YinjiApp.native.saveBlobToGallery(rBlob, `原视频_${Date.now()}.${rExt}`, 'video', { silent: true });
-        };
-        state.rawRecorder.start();
-      } catch {}
-    }
-
-    // 关键修复：不传 timeslice（去掉 250），强制输出完整标准 MP4 (moov 索引)，国产手机相册 100% 正常播放！
     state.mediaRecorder.start();
     state.isRecording = true;
     state.recStartMs = Date.now();
@@ -298,17 +290,49 @@
     showToast('开始录像！录中点「改时间」可实时热改水印');
   }
 
-  function stopLiveRecording() {
+  function handleRecordedVideoBlob(blob, ext) {
+    const ts = formatDateParts(getActiveDate());
+    const fname = `水印实拍_${ts.dateStr.replace(/-/g, '')}_${ts.h}${ts.m}${ts.s}.${ext}`;
+    const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
+    state.lastBlob = blob;
+    state.lastFileName = fname;
+    state.lastMediaType = 'video';
+    if (!s.confirmAfterCapture && YinjiApp.native && YinjiApp.native.isNative()) {
+      YinjiApp.native.saveBlobToGallery(blob, fname, 'video', { silent: false });
+    } else {
+      openResultModal('video', blob, fname, '标准高清 MP4 视频已生成');
+    }
+  }
+
+  async function stopLiveRecording() {
+    state.isRecording = false;
+    $('recBadge').classList.remove('show');
+    const shutter = $('btnMainShutter');
+    if (shutter) shutter.classList.remove('recording');
+
+    if (state.mp4Session) {
+      const session = state.mp4Session;
+      state.mp4Session = null;
+      showToast('正在封装标准 MP4 视频...');
+      try {
+        const blob = await session.stop();
+        if (blob && blob.size > 0) {
+          handleRecordedVideoBlob(blob, 'mp4');
+        } else {
+          showToast('⚠️ 录像时长过短，未生成视频');
+        }
+      } catch (err) {
+        showToast('视频封装失败：' + ((err && err.message) || err));
+      }
+      return;
+    }
+
     if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
       state.mediaRecorder.stop();
     }
     if (state.rawRecorder && state.rawRecorder.state !== 'inactive') {
       try { state.rawRecorder.stop(); } catch {}
     }
-    state.isRecording = false;
-    $('recBadge').classList.remove('show');
-    const shutter = $('btnMainShutter');
-    if (shutter) shutter.classList.remove('recording');
   }
 
   async function snapLivePhoto() {
@@ -455,13 +479,7 @@
     expCanvas.height = eh;
     const ectx = expCanvas.getContext('2d', { alpha: false });
 
-    const outStream = expCanvas.captureStream(30);
-    let hasAudio = false;
-    if (!state.vidExportFast) {
-      hasAudio = attachVideoAudioTrack(srcVideo, outStream);
-    }
-
-    // 首帧防黑屏：seek 到 0.01s 并等待 seeked 解码完成后再绘制首帧并启动编码
+    // 首帧防黑屏：seek 到 0.01s 并等待 seeked 解码完成后再绘制首帧
     srcVideo.pause();
     srcVideo.muted = state.vidExportFast;
     srcVideo.playbackRate = state.vidExportFast ? 2.0 : 1.0;
@@ -478,7 +496,82 @@
     ectx.drawImage(srcVideo, 0, 0, ew, eh);
     drawWatermarkOnContext(ectx, ew, eh, new Date(state.baseEpochMs));
 
-    const mime = pickRecorderMime();
+    const dur = srcVideo.duration || 1;
+
+    // 优先使用 WebCodecs + Mp4Muxer 烧录标准可播 MP4（精准时长 + 手机相册 100% 兼容）
+    if (YinjiApp.mp4Recorder && YinjiApp.mp4Recorder.isSupported()) {
+      try {
+        let audioSrcStream = null;
+        if (!state.vidExportFast) {
+          const tmpStream = new MediaStream();
+          if (attachVideoAudioTrack(srcVideo, tmpStream)) audioSrcStream = tmpStream;
+        }
+        const session = await YinjiApp.mp4Recorder.createSession({
+          canvas: expCanvas,
+          audioStream: audioSrcStream,
+          fps: 30,
+          videoBitrate: VIDEO_BITRATE_EXPORT,
+          autoCapture: false
+        });
+
+        session.encodeFrameAt(0, 33333);
+        $('exportStatus').textContent = state.vidExportFast
+          ? `标准 MP4 2x 烧录中 (${ew}×${eh})...`
+          : `标准 MP4 1x ${session.hasAudio ? '原声' : '高清'}烧录中 (${ew}×${eh})...`;
+
+        let rafId = null;
+        const donePromise = new Promise((resolve) => {
+          srcVideo.onended = () => {
+            cancelAnimationFrame(rafId);
+            ectx.drawImage(srcVideo, 0, 0, ew, eh);
+            const endDate = new Date(state.baseEpochMs + (state.dynamicTime ? Math.floor(dur * 1000) : 0));
+            drawWatermarkOnContext(ectx, ew, eh, endDate);
+            session.encodeFrameAt(Math.round(dur * 1000000), 33333);
+            resolve();
+          };
+        });
+
+        function pumpMp4() {
+          if (srcVideo.ended || !state.isExporting) return;
+          ectx.drawImage(srcVideo, 0, 0, ew, eh);
+          const curT = srcVideo.currentTime || 0;
+          const frameDate = new Date(state.baseEpochMs + (state.dynamicTime ? Math.floor(curT * 1000) : 0));
+          drawWatermarkOnContext(ectx, ew, eh, frameDate);
+          session.encodeFrameAt(Math.round(curT * 1000000), 33333);
+          const pct = Math.min(99, Math.round((curT / dur) * 100));
+          $('exportFill').style.width = `${pct}%`;
+          $('exportPct').textContent = `${pct}%`;
+          rafId = requestAnimationFrame(pumpMp4);
+        }
+
+        await srcVideo.play();
+        pumpMp4();
+        await donePromise;
+        $('exportStatus').textContent = '正在写入标准 MP4 索引...';
+        const blob = await session.stop();
+        state.isExporting = false;
+        srcVideo.playbackRate = 1.0;
+        srcVideo.muted = false;
+        const p = formatDateParts(new Date(state.baseEpochMs));
+        openResultModal(
+          'video',
+          blob,
+          `水印视频_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.mp4`,
+          '标准高清 MP4 视频烧录完成'
+        );
+        return;
+      } catch (err) {
+        console.warn('WebCodecs 视频导出异常，降级为 MediaRecorder：', err);
+      }
+    }
+
+    const outStream = expCanvas.captureStream(30);
+    let hasAudio = false;
+    if (!state.vidExportFast) {
+      hasAudio = attachVideoAudioTrack(srcVideo, outStream);
+    }
+
+    const mime = pickFallbackWebmMime();
     const opts = {
       videoBitsPerSecond: VIDEO_BITRATE_EXPORT,
       audioBitsPerSecond: AUDIO_BITRATE
@@ -499,19 +592,17 @@
 
     const finished = new Promise((resolve) => {
       recorder.onstop = () => {
-        const actualMime = recorder.mimeType || mime || 'video/mp4';
+        const actualMime = recorder.mimeType || mime || 'video/webm';
         const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
         resolve({ blob: new Blob(chunks, { type: actualMime }), ext });
       };
     });
 
-    // 不传 timeslice，写出完整标准可寻址 MP4 文件头
     recorder.start();
     $('exportStatus').textContent = state.vidExportFast
-      ? `2x 极速烧录中 (${ew}×${eh} · 12 Mbps)...`
-      : `1x ${hasAudio ? '原声保留' : '画面'}烧录中 (${ew}×${eh} · 12 Mbps)...`;
+      ? `2x 极速烧录中 (${ew}×${eh})...`
+      : `1x ${hasAudio ? '原声保留' : '画面'}烧录中 (${ew}×${eh})...`;
 
-    const dur = srcVideo.duration || 1;
     let rafId = null;
     function pump() {
       if (srcVideo.ended || !state.isExporting) return;

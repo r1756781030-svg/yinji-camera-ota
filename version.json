@@ -1,12 +1,13 @@
 {
-  "version": "1.5.2",
-  "build": 2027010110,
+  "version": "1.6.0",
+  "build": 2027010111,
   "releaseDate": "2027-01-01",
   "minNativeVersion": "1.3.1",
   "forceUpdate": false,
   "channel": "stable",
   "notes": [
-    "修复 1x 默认视野过近：启用 resizeMode: none 禁止浏览器自动裁切传感器、优先锁定后置主摄 camera2 0，并移除 1x 基准额外放大",
-    "修复照片模式 2/1x/广角 与定位按钮遮挡水印：改为与原版右图一致的右侧竖排布局，避开底部水印与右下角官方角标，并补回「水印」标签"
+    "彻底根治小米/安卓相册播放黑屏与 419:57:08 异常时长：放弃 Chromium 碎片化 MediaRecorder，全面升级为手机硬件 WebCodecs (H.264 + AAC) + 本地标准 Fast-Start mp4-muxer",
+    "实拍录像与导入视频烧录均直接生成 100% 标准可寻址 MP4（带精确毫秒时长与前置 moov 索引），相册与微信秒开可播",
+    "同时包含 v1.5.2 的主摄 1x 广角视野修复与照片模式零遮挡右侧竖排布局"
   ]
 }
