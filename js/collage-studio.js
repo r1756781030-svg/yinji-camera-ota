@@ -133,21 +133,23 @@
     } catch {}
   }
 
-  function drawCoverImg(c, img, x, y, w, h) {
+  function drawContainImg(c, img, x, y, w, h, bg = '#0f172a') {
     const ir = img.width / img.height;
     const tr = w / h;
-    let sw = img.width;
-    let sh = img.height;
-    let sx = 0;
-    let sy = 0;
+    let dw = w;
+    let dh = h;
+    let dx = x;
+    let dy = y;
     if (ir > tr) {
-      sw = img.height * tr;
-      sx = (img.width - sw) / 2;
+      dh = w / ir;
+      dy = y + (h - dh) / 2;
     } else {
-      sh = img.width / tr;
-      sy = (img.height - sh) / 2;
+      dw = h * ir;
+      dx = x + (w - dw) / 2;
     }
-    c.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+    c.fillStyle = bg;
+    c.fillRect(x, y, w, h);
+    c.drawImage(img, 0, 0, img.width, img.height, dx, dy, dw, dh);
   }
 
   function wrapSimple(c, txt, maxW) {
@@ -166,7 +168,7 @@
   }
 
   /**
-   * 专业多布局高清拼图生成器（支持 2/4/6/9宫格、竖向长图、左图右字汇报卡）
+   * 专业多布局高清拼图生成器（严格零裁切保护水印 + 自适应原图比例 + 6 大布局）
    */
   function buildCollageFromItems(items, options = {}) {
     if (!items || items.length < 2) {
@@ -186,7 +188,7 @@
     const headerSub = `${dpHeader.dateStr} ${dpHeader.wk} · ${state.location} · 共 ${items.length} 张`;
     const batch = YinjiApp.batch;
 
-    const gap = 20;
+    const gap = 22;
     const headerH = 122;
     let W = 1480;
     let H = 1480;
@@ -197,7 +199,6 @@
     const drawHeader = () => {
       cx.fillStyle = bgCol;
       cx.fillRect(0, 0, W, H);
-      // 顶部装饰蓝/琥珀条
       cx.fillStyle = '#2563eb';
       cx.fillRect(0, 0, W, 10);
 
@@ -211,6 +212,7 @@
       cx.fillText(headerSub, gap + 6, 80);
     };
 
+    // 关键修复：永远使用完整原图比例(contain/keepAspect)，彻底杜绝裁切导致水印被切一半！
     const drawItemIntoSub = (item, idx, sw, sh, keepAspect = false) => {
       const sub = document.createElement('canvas');
       sub.width = sw;
@@ -219,7 +221,7 @@
       if (keepAspect) {
         sc.drawImage(item.img, 0, 0, sw, sh);
       } else {
-        drawCoverImg(sc, item.img, 0, 0, sw, sh);
+        drawContainImg(sc, item.img, 0, 0, sw, sh, isLight ? '#e2e8f0' : '#0f172a');
       }
       if (!alreadyWatermarked) {
         const dt = batch ? batch.getPhotoDate(idx) : new Date(item.dateMs || state.baseEpochMs);
@@ -230,10 +232,10 @@
     };
 
     if (layout === 'long_v') {
-      // 竖向无缝高清长图（按原图比例零裁切！）
+      // 竖向无缝高清长图（按原图真实比例零裁切）
       W = 1080;
       const innerW = W - gap * 2;
-      const heights = items.map((it) => Math.max(320, Math.min(1620, Math.round(innerW * (it.img.height / it.img.width)))));
+      const heights = items.map((it) => Math.max(320, Math.min(1920, Math.round(innerW * (it.img.height / it.img.width)))));
       H = headerH + gap + heights.reduce((a, b) => a + b + gap, 0);
       c.width = W;
       c.height = H;
@@ -252,10 +254,11 @@
         curY += ih + gap;
       });
     } else if (layout === 'left_right') {
-      // 左图右字专业工程汇报卡
+      // 左图右字专业工程汇报卡（左图按首张比例自适应，绝不裁切水印）
       W = 1280;
-      const rowH = 420;
-      const imgW = 620;
+      const imgW = 560;
+      const firstRatio = Math.max(0.6, Math.min(1.5, items[0].img.height / Math.max(1, items[0].img.width)));
+      const rowH = Math.max(420, Math.min(760, Math.round(imgW * firstRatio) + 24));
       H = headerH + gap + items.length * (rowH + gap);
       c.width = W;
       c.height = H;
@@ -287,7 +290,6 @@
           ? batch.getPhotoText(idx, dt)
           : (it.note || state.note || state.title || '现场核验记录');
 
-        // 编号胶囊
         roundRect(cx, rx, y + 26, 98, 38, 19);
         cx.fillStyle = '#2563eb';
         cx.fill();
@@ -310,15 +312,16 @@
 
         cx.fillStyle = isLight ? '#1e293b' : '#e2e8f0';
         cx.font = '600 24px -apple-system, "PingFang SC", sans-serif';
-        const noteLines = wrapSimple(cx, `📝 ${noteTxt}`, maxInfoW).slice(0, 4);
+        const noteLines = wrapSimple(cx, `📝 ${noteTxt}`, maxInfoW).slice(0, 5);
         noteLines.forEach((ln, li) => cx.fillText(ln, rx, y + 220 + li * 36));
       });
     } else {
-      // 2 / 4 / 6 / 9 宫格布局
+      // 2 / 4 / 6 / 9 宫格：按首张照片真实纵横比动态计算格子高度，100% 完整展示整图与四边水印！
       const cols = layout === 'grid9' ? 3 : 2;
       const rows = Math.ceil(items.length / cols);
-      const cellW = cols === 3 ? 520 : 720;
-      const cellH = layout === 'grid2' ? 920 : cellW;
+      const cellW = cols === 3 ? 560 : 760;
+      const imgAspect = items[0].img.height / Math.max(1, items[0].img.width);
+      const cellH = Math.max(420, Math.min(1380, Math.round(cellW * imgAspect)));
       W = cols * cellW + (cols + 1) * gap;
       H = headerH + rows * cellH + (rows + 1) * gap;
       c.width = W;
@@ -331,7 +334,10 @@
         const row = Math.floor(idx / cols);
         const x = gap + col * (cellW + gap);
         const y = headerH + gap + row * (cellH + gap);
-        const sub = drawItemIntoSub(it, idx, cellW, cellH, false);
+        // 若与格子纵横比几乎一致(<4%差异)直接整图铺入，否则用 contain 完整保留绝不裁切水印
+        const curRatio = it.img.height / Math.max(1, it.img.width);
+        const sameAspect = Math.abs(curRatio - (cellH / cellW)) < 0.04;
+        const sub = drawItemIntoSub(it, idx, cellW, cellH, sameAspect);
         cx.save();
         roundRect(cx, x, y, cellW, cellH, 12);
         cx.clip();
