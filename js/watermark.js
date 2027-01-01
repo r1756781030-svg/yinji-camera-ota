@@ -51,15 +51,15 @@
    * 确保不同平台像素对齐且在亮背景下有清晰锐度微描边。
    */
   function measureClassicTime(c, u, p) {
-    const timeF = Math.round(80 * u);
+    const timeF = Math.round(62 * u);
     c.font = `500 ${timeF}px ${FONT_DIN}`;
     const wH = c.measureText(p.h).width;
     const wM = c.measureText(p.m).width;
-    const sepW = state.timeSep === '.' ? 16 * u : 20 * u;
+    const sepW = state.timeSep === '.' ? 13 * u : 16 * u;
     let totalW = wH + sepW + wM;
     let secColonW = 0;
     if (state.secStyle === 'colon') {
-      secColonW = 18 * u + c.measureText(p.s).width;
+      secColonW = 15 * u + c.measureText(p.s).width;
       totalW += secColonW;
     }
     return { timeF, wH, wM, sepW, totalW };
@@ -69,8 +69,8 @@
     c.font = `500 ${tm.timeF}px ${FONT_DIN}`;
     c.textBaseline = 'alphabetic';
     c.lineJoin = 'round';
-    c.lineWidth = 1.25 * u;
-    c.strokeStyle = 'rgba(0,0,0,0.28)';
+    c.lineWidth = 1.0 * u;
+    c.strokeStyle = 'rgba(0,0,0,0.26)';
     c.fillStyle = '#ffffff';
 
     let x = 0;
@@ -81,19 +81,19 @@
 
     // 光学居中分隔符：冒号(:)或视频经典圆点(.)
     const centerX = x + tm.sepW / 2;
-    const capH = 56 * u;
+    const capH = 44 * u;
     const midY = baseLineY - capH * 0.5;
     if (state.timeSep === '.') {
-      const r = 3.8 * u;
+      const r = 3.0 * u;
       c.beginPath();
       c.arc(centerX, baseLineY - capH * 0.14, r, 0, Math.PI * 2);
       c.stroke();
       c.fill();
     } else {
-      const r = 3.4 * u;
+      const r = 2.7 * u;
       c.beginPath();
-      c.arc(centerX, midY - 10 * u, r, 0, Math.PI * 2);
-      c.arc(centerX, midY + 10 * u, r, 0, Math.PI * 2);
+      c.arc(centerX, midY - 8 * u, r, 0, Math.PI * 2);
+      c.arc(centerX, midY + 8 * u, r, 0, Math.PI * 2);
       c.stroke();
       c.fill();
     }
@@ -106,14 +106,14 @@
 
     // 冒号拼接秒数 :SS
     if (state.secStyle === 'colon') {
-      const r = 3.2 * u;
-      const sx = x + 9 * u;
+      const r = 2.6 * u;
+      const sx = x + 7.5 * u;
       c.beginPath();
-      c.arc(sx, midY - 9 * u, r, 0, Math.PI * 2);
-      c.arc(sx, midY + 9 * u, r, 0, Math.PI * 2);
+      c.arc(sx, midY - 7.5 * u, r, 0, Math.PI * 2);
+      c.arc(sx, midY + 7.5 * u, r, 0, Math.PI * 2);
       c.stroke();
       c.fill();
-      x += 18 * u;
+      x += 15 * u;
       c.strokeText(p.s, x, baseLineY);
       c.fillText(p.s, x, baseLineY);
     }
@@ -122,20 +122,20 @@
   function measureTemplate(c, u, p) {
     if (state.template === 'classic' || state.template === 'minimal') {
       const tm = measureClassicTime(c, u, p);
-      const secBoxW = state.secStyle === 'box' || state.secStyle === 'border' || state.secStyle === 'solid' ? 35 * u : 0;
-      const metaF = Math.round(21.5 * u);
-      c.font = `600 ${metaF}px ${FONT_SANS}`;
+      const secBoxW = state.secStyle === 'box' || state.secStyle === 'border' || state.secStyle === 'solid' ? 30 * u : 0;
+      const metaF = Math.round(18.5 * u);
+      c.font = `500 ${metaF}px ${FONT_SANS}`;
       const line1W = c.measureText(p.dateStr).width;
       const line2W = c.measureText(`${p.wk}  ${state.weather}`).width;
-      const barGap = state.template === 'classic' ? 28 * u : 14 * u;
+      const barGap = state.template === 'classic' ? 24 * u : 12 * u;
       const topW = tm.totalW + secBoxW + barGap + Math.max(line1W, line2W);
-      const locF = Math.round(23.5 * u);
-      c.font = `600 ${locF}px ${FONT_SANS}`;
+      const locF = Math.round(20 * u);
+      c.font = `500 ${locF}px ${FONT_SANS}`;
       const locW = c.measureText(state.location).width;
-      const padExtra = state.highContrastBg ? 24 * u : 8 * u;
+      const padExtra = state.highContrastBg ? 22 * u : 8 * u;
       return {
         w: Math.max(topW, locW) + padExtra,
-        h: (state.highContrastBg ? 132 : 118) * u,
+        h: (state.highContrastBg ? 108 : 96) * u,
         tm,
         secBoxW
       };
@@ -179,80 +179,80 @@
       c.save();
       c.translate(ox, oy);
 
-      const metaF = Math.round(21.5 * u);
-      const locF = Math.round(23.5 * u);
-      const baseLineY = 67 * u;
+      const metaF = Math.round(18.5 * u);
+      const locF = Math.round(20 * u);
+      const baseLineY = 53 * u;
 
       setShadow(c, u, state.template === 'minimal');
       drawClassicTime(c, u, p, b.tm, baseLineY);
 
-      let cursorX = b.tm.totalW + 7 * u;
+      let cursorX = b.tm.totalW + 6 * u;
 
       // 动态走秒细框 [34]（默认 1:1 复刻原版柔和灰底圆角，保留白框与暗底可选）
       if (state.secStyle === 'box' || state.secStyle === 'border' || state.secStyle === 'solid') {
-        const bw = 29 * u;
-        const bh = 25 * u;
-        const by = baseLineY - bh - 1.5 * u;
+        const bw = 24 * u;
+        const bh = 21 * u;
+        const by = baseLineY - bh - 1 * u;
         clearShadow(c);
-        roundRect(c, cursorX, by, bw, bh, 4.5 * u);
+        roundRect(c, cursorX, by, bw, bh, 3.8 * u);
         if (state.secStyle === 'box') {
           c.fillStyle = 'rgba(110, 110, 116, 0.72)';
           c.fill();
         } else if (state.secStyle === 'solid') {
           c.fillStyle = 'rgba(11, 18, 32, 0.86)';
           c.fill();
-          c.lineWidth = 1.4 * u;
+          c.lineWidth = 1.3 * u;
           c.strokeStyle = 'rgba(255,255,255,0.92)';
           c.stroke();
         } else {
           c.fillStyle = 'rgba(0, 0, 0, 0.28)';
           c.fill();
-          c.lineWidth = 1.5 * u;
+          c.lineWidth = 1.4 * u;
           c.strokeStyle = 'rgba(255,255,255,0.94)';
           c.stroke();
         }
 
         c.fillStyle = '#ffffff';
-        c.font = `600 ${Math.round(17 * u)}px ${FONT_DIN}`;
+        c.font = `600 ${Math.round(14.5 * u)}px ${FONT_DIN}`;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillText(p.s, cursorX + bw / 2, by + bh / 2 + 0.6 * u);
+        c.fillText(p.s, cursorX + bw / 2, by + bh / 2 + 0.5 * u);
         c.textAlign = 'left';
-        cursorX += bw + 11 * u;
+        cursorX += bw + 9 * u;
       } else {
-        cursorX += 8 * u;
+        cursorX += 7 * u;
       }
 
       // 经典琥珀黄竖线 (#F6C142)
       if (state.template === 'classic') {
         setShadow(c, u, false);
         c.fillStyle = state.accent;
-        roundRect(c, cursorX, 13 * u, 4.4 * u, 55 * u, 2.2 * u);
+        roundRect(c, cursorX, 9 * u, 3.6 * u, 45 * u, 1.8 * u);
         c.fill();
-        cursorX += 14 * u;
+        cursorX += 11.5 * u;
       } else {
-        cursorX += 6 * u;
+        cursorX += 5 * u;
       }
 
       // 日期 + 星期天气（顶部/底部与大时间光学齐平）
       setShadow(c, u, state.template === 'minimal');
-      c.lineWidth = 0.9 * u;
-      c.strokeStyle = 'rgba(0,0,0,0.26)';
+      c.lineWidth = 0.8 * u;
+      c.strokeStyle = 'rgba(0,0,0,0.24)';
       c.fillStyle = '#ffffff';
-      c.font = `600 ${metaF}px ${FONT_DIN}, ${FONT_SANS}`;
+      c.font = `500 ${metaF}px ${FONT_DIN}, ${FONT_SANS}`;
       c.textBaseline = 'top';
-      c.strokeText(p.dateStr, cursorX, 13 * u);
-      c.fillText(p.dateStr, cursorX, 13 * u);
+      c.strokeText(p.dateStr, cursorX, 9 * u);
+      c.fillText(p.dateStr, cursorX, 9 * u);
 
-      c.font = `600 ${metaF}px ${FONT_SANS}`;
-      c.strokeText(`${p.wk}  ${state.weather}`, cursorX, 43 * u);
-      c.fillText(`${p.wk}  ${state.weather}`, cursorX, 43 * u);
+      c.font = `500 ${metaF}px ${FONT_SANS}`;
+      c.strokeText(`${p.wk}  ${state.weather}`, cursorX, 34 * u);
+      c.fillText(`${p.wk}  ${state.weather}`, cursorX, 34 * u);
 
       // 地点主行
-      c.font = `600 ${locF}px ${FONT_SANS}`;
-      c.lineWidth = 1.0 * u;
-      c.strokeText(state.location, 0, 84 * u);
-      c.fillText(state.location, 0, 84 * u);
+      c.font = `500 ${locF}px ${FONT_SANS}`;
+      c.lineWidth = 0.85 * u;
+      c.strokeText(state.location, 0, 67 * u);
+      c.fillText(state.location, 0, 67 * u);
 
       clearShadow(c);
       c.restore();

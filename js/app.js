@@ -16,45 +16,107 @@
 
   let flashOn = false;
 
+  // ---------- 相机画面精准缩放绘制（1.0x 为真实自然视角，0.6x~1.0x 展示完整宽画幅，1.0x~5.0x 平滑变焦；水印绝不被放大） ----------
+  let hwZoomSupported = false;
+  let hwZoomMin = 1.0;
+  let hwZoomMax = 1.0;
+
+  function applyHardwareZoomIfAvailable(targetZoom) {
+    const track = state.camStream && state.camStream.getVideoTracks && state.camStream.getVideoTracks()[0];
+    if (!track || typeof track.getCapabilities !== 'function') {
+      hwZoomSupported = false;
+      return 1.0;
+    }
+    try {
+      const caps = track.getCapabilities();
+      if (caps && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+        hwZoomSupported = true;
+        hwZoomMin = caps.zoom.min;
+        hwZoomMax = caps.zoom.max;
+        const hwTarget = Math.max(hwZoomMin, Math.min(hwZoomMax, targetZoom));
+        track.applyConstraints({ advanced: [{ zoom: hwTarget }] }).catch(() => {});
+        // 若硬件已经完成了部分/全部变焦，返回剩余需要数码补足的倍数
+        return targetZoom / hwTarget;
+      }
+    } catch {}
+    hwZoomSupported = false;
+    return targetZoom;
+  }
+
+  function drawCameraWithZoom(targetCtx, videoEl, cw, ch, zoomVal) {
+    const sw = videoEl.videoWidth || 720;
+    const sh = videoEl.videoHeight || 1280;
+    const z = Math.max(0.6, Math.min(5.0, Number(zoomVal || 1.0)));
+
+    // 计算「完整显示不裁切(contain)」与「铺满画面(cover)」两种基准缩放比
+    const scaleContain = Math.min(cw / sw, ch / sh);
+    const scaleCover = Math.max(cw / sw, ch / sh);
+
+    // 关键修正：如果传感器是 4:3/横屏导致 cover 比 contain 放大超过 1.35 倍，
+    // 1.0x 基准采用适度平衡视野（不再暴力放大 2~3 倍），0.6x 缩回完整广角视野，>1.0x 线性放大！
+    const baseScale = Math.min(scaleCover, scaleContain * 1.18);
+    let drawScale;
+    if (z < 1.0) {
+      // 0.6x ~ 1.0x：从完整广角(scaleContain * 0.92)过渡到自然 1.0x
+      const t = (z - 0.6) / 0.4;
+      drawScale = scaleContain * (0.94 + 0.06 * t) + (baseScale - scaleContain) * Math.max(0, t);
+    } else {
+      // 若硬件变焦已生效，仅对超出硬件上限的部分做平滑数码变焦
+      const digitalFactor = hwZoomSupported ? Math.max(1.0, z / Math.max(1.0, hwZoomMax)) : z;
+      drawScale = baseScale * digitalFactor;
+    }
+
+    const dw = sw * drawScale;
+    const dh = sh * drawScale;
+    const dx = (cw - dw) / 2;
+    const dy = (ch - dh) / 2;
+
+    targetCtx.fillStyle = '#000000';
+    targetCtx.fillRect(0, 0, cw, ch);
+    targetCtx.drawImage(videoEl, 0, 0, sw, sh, dx, dy, dw, dh);
+  }
+  YinjiApp.drawCameraWithZoom = drawCameraWithZoom;
+
   // ---------- 主渲染循环 ----------
   function renderFrame() {
     syncTimeDock();
 
+    const shell = $('canvasShell');
     let src = null;
-    let sw = 720;
-    let sh = 1280;
+    let cw = 720;
+    let ch = 1280;
+
     if (state.mode === 'camera') {
+      // 相机模式：画布严格匹配手机取景框真实比例（1:1 CSS 像素，零拉伸、水印不放大！）
+      const rw = (shell && shell.clientWidth) || 390;
+      const rh = (shell && shell.clientHeight) || 700;
+      cw = 720;
+      ch = Math.max(480, Math.round(cw * (rh / rw)));
       if (state.camReady && camVideo.videoWidth > 0) {
         src = camVideo;
-        sw = camVideo.videoWidth;
-        sh = camVideo.videoHeight;
-      } else {
-        if (state.camRatio === '16:9') { sw = 1280; sh = 720; }
-        else if (state.camRatio === '3:4') { sw = 960; sh = 1280; }
-        else { sw = 720; sh = 1280; }
       }
     } else if (state.mode === 'video') {
       if (state.vidLoaded && srcVideo.videoWidth > 0) {
         src = srcVideo;
-        sw = srcVideo.videoWidth;
-        sh = srcVideo.videoHeight;
+        const maxEdge = 1280;
+        const r = Math.min(1, maxEdge / Math.max(srcVideo.videoWidth, srcVideo.videoHeight));
+        cw = Math.max(360, Math.round(srcVideo.videoWidth * r));
+        ch = Math.max(360, Math.round(srcVideo.videoHeight * r));
       }
     } else if (state.mode === 'photo') {
       const p = state.photos[state.photoIdx];
       if (p) {
         src = p.img;
-        sw = p.img.width;
-        sh = p.img.height;
+        const maxEdge = 1280;
+        const r = Math.min(1, maxEdge / Math.max(p.img.width, p.img.height));
+        cw = Math.max(360, Math.round(p.img.width * r));
+        ch = Math.max(360, Math.round(p.img.height * r));
       } else {
-        sw = 900;
-        sh = 1200;
+        cw = 720;
+        ch = 960;
       }
     }
 
-    const maxEdge = 1280;
-    const ratio = Math.min(1, maxEdge / Math.max(sw, sh));
-    const cw = Math.max(360, Math.round(sw * ratio));
-    const ch = Math.max(360, Math.round(sh * ratio));
     if (mainCanvas.width !== cw || mainCanvas.height !== ch) {
       mainCanvas.width = cw;
       mainCanvas.height = ch;
@@ -62,11 +124,8 @@
 
     ctx.save();
     if (src) {
-      const z = state.mode === 'camera' ? Math.max(1, Number(state.zoomLevel || 1)) : 1;
-      if (z > 1.01) {
-        const cropW = sw / z;
-        const cropH = sh / z;
-        ctx.drawImage(src, (sw - cropW) / 2, (sh - cropH) / 2, cropW, cropH, 0, 0, cw, ch);
+      if (state.mode === 'camera') {
+        drawCameraWithZoom(ctx, src, cw, ch, state.zoomLevel || 1.0);
       } else {
         ctx.drawImage(src, 0, 0, cw, ch);
       }
@@ -77,7 +136,7 @@
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, cw, ch);
       ctx.fillStyle = 'rgba(255,255,255,0.36)';
-      ctx.font = `600 ${Math.round(cw * 0.042)}px -apple-system, sans-serif`;
+      ctx.font = `600 ${Math.round(cw * 0.04)}px -apple-system, sans-serif`;
       ctx.textAlign = 'center';
       const tip = state.mode === 'video'
         ? '点击上方「导入视频加水印」载入视频'
@@ -123,15 +182,12 @@
   let dragOrigPosX = 0.04;
   let dragOrigPosY = 0.96;
 
-  // 将屏幕触摸坐标精准映射到 mainCanvas 内部坐标（兼容 object-fit: cover 与 contain）
+  // 将屏幕触摸坐标精准映射到 mainCanvas 内部坐标（object-fit: contain 精确映射）
   function clientToCanvasPoint(clientX, clientY) {
     const rect = mainCanvas.getBoundingClientRect();
     const cw = mainCanvas.width || 720;
     const ch = mainCanvas.height || 1280;
-    const isContain = mainCanvas.classList.contains('contain-mode');
-    const scale = isContain
-      ? Math.min(rect.width / cw, rect.height / ch)
-      : Math.max(rect.width / cw, rect.height / ch);
+    const scale = Math.min(rect.width / cw, rect.height / ch);
     const drawnW = cw * scale;
     const drawnH = ch * scale;
     const offsetX = (rect.width - drawnW) / 2;
@@ -160,17 +216,18 @@
 
   let zoomPillTimer = null;
   function setZoomLevel(nextZoom, showHud = true) {
-    const clamped = Math.max(1.0, Math.min(5.0, Math.round(nextZoom * 20) / 20));
+    const clamped = Math.max(0.6, Math.min(5.0, Math.round(nextZoom * 20) / 20));
     state.zoomLevel = clamped;
+    applyHardwareZoomIfAvailable(clamped);
     syncZoomUI();
 
     if (showHud) {
       const pill = $('zoomHudPill');
       if (pill) {
-        pill.textContent = `${clamped.toFixed(1)}x`;
+        pill.textContent = clamped < 0.98 ? `${clamped.toFixed(1)}x 广角` : `${clamped.toFixed(1)}x`;
         pill.classList.add('show');
         clearTimeout(zoomPillTimer);
-        zoomPillTimer = setTimeout(() => pill.classList.remove('show'), 900);
+        zoomPillTimer = setTimeout(() => pill.classList.remove('show'), 950);
       }
     }
   }
@@ -369,16 +426,20 @@
     showToast(flashOn ? '当前镜头不支持硬件常亮灯' : '已关闭闪光灯');
   };
 
-  // ---------- 右侧悬浮栏：点击切换 1x/2x + 上下滑动平滑无级缩放（1.0x~5.0x） ----------
+  // ---------- 右侧悬浮栏：点击直达 2x / 1x / 广角(0.6x) + 上下滑动平滑无级缩放（0.6x~5.0x） ----------
   function syncZoomUI() {
     const z = Number(state.zoomLevel || 1.0);
     const isHigh = z >= 1.5;
+    const isWide = z < 0.92;
     const b2 = $('btnZoom2x');
     const b1 = $('btnZoom1x');
+    const bw = $('btnCamRatio');
     b2.classList.toggle('active', isHigh);
-    b1.classList.toggle('active', !isHigh);
+    b1.classList.toggle('active', !isHigh && !isWide);
+    bw.classList.toggle('active', isWide);
     b2.textContent = isHigh ? `${z.toFixed(1)}x` : '2';
-    b1.textContent = !isHigh ? (z > 1.04 ? `${z.toFixed(1)}x` : '1x') : '1';
+    b1.textContent = !isHigh && !isWide ? (Math.abs(z - 1.0) > 0.04 ? `${z.toFixed(1)}x` : '1x') : '1';
+    bw.textContent = isWide ? `${z.toFixed(1)}x` : '广角';
   }
 
   let zoomSlideActive = false;
@@ -401,10 +462,10 @@
     zoomZone.addEventListener('pointermove', (e) => {
       if (!zoomSlideActive) return;
       e.stopPropagation();
-      const dy = zoomSlideStartY - e.clientY; // 向上滑 dy > 0 放大，向下滑 dy < 0 缩小
-      if (!zoomSlideMoved && Math.abs(dy) < 6) return;
+      const dy = zoomSlideStartY - e.clientY; // 上滑放大(最高5.0x)，下滑缩小(最低0.6x广角)
+      if (!zoomSlideMoved && Math.abs(dy) < 5) return;
       zoomSlideMoved = true;
-      setZoomLevel(zoomSlideStartVal + dy / 55, true);
+      setZoomLevel(zoomSlideStartVal + dy / 50, true);
     });
     const endZoomSlide = (e) => {
       if (!zoomSlideActive) return;
@@ -425,19 +486,10 @@
     if (zoomSlideMoved) { zoomSlideMoved = false; return; }
     setZoomLevel(1.0, true);
   };
-
-  $('btnCamRatio').onclick = () => {
-    const order = [
-      { val: '9:16', label: '广角' },
-      { val: '3:4', label: '3:4' },
-      { val: '16:9', label: '16:9' }
-    ];
-    const idx = order.findIndex((x) => x.val === state.camRatio);
-    const next = order[(idx + 1) % order.length];
-    state.camRatio = next.val;
-    $('btnCamRatio').textContent = next.label;
-    if (state.mode === 'camera') media.startCamera();
-    showToast(`已切换取景比例：${next.val}`);
+  $('btnCamRatio').onclick = (e) => {
+    e.stopPropagation();
+    if (zoomSlideMoved) { zoomSlideMoved = false; return; }
+    setZoomLevel(0.6, true);
   };
 
   // ---------- 主快门与相册缩略图 ----------

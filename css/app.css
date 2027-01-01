@@ -110,10 +110,7 @@ button:active { opacity: 0.82; transform: scale(0.96); }
   touch-action: none;
 }
 #mainCanvas {
-  width: 100%; height: 100%; object-fit: cover; display: block;
-}
-#mainCanvas.contain-mode {
-  object-fit: contain; background: #05070c;
+  width: 100%; height: 100%; object-fit: contain; display: block; background: #000;
 }
 
 /* 顶部悬浮状态条（录像计时 / 导入视频入口） */

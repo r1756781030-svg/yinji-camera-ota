@@ -44,26 +44,22 @@
       );
       return;
     }
-    let w = 1080;
-    let h = 1920;
+    // 优先请求 4:3/自然广角原生分辨率，避免部分安卓机在 9:16 强约束下自动裁切放大镜头
+    let videoConstraints = { facingMode: { ideal: state.facingMode }, width: { ideal: 1440 }, height: { ideal: 1080 } };
     if (state.camRatio === '16:9') {
-      w = 1920;
-      h = 1080;
-    } else if (state.camRatio === '3:4') {
-      w = 1080;
-      h = 1440;
+      videoConstraints = { facingMode: { ideal: state.facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } };
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: state.facingMode }, width: { ideal: w }, height: { ideal: h } },
+        video: videoConstraints,
         audio: true
       });
       attachCameraStream(stream);
     } catch {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: state.facingMode }, width: { ideal: w }, height: { ideal: h } },
+          video: videoConstraints,
           audio: false
         });
         attachCameraStream(stream);
@@ -206,19 +202,21 @@
       return;
     }
     const camVideo = $('camVideo');
-    const w = camVideo.videoWidth;
-    const h = camVideo.videoHeight;
+    const mainCanvas = $('mainCanvas');
+    // 与预览画布保持 1:1 比例和所见即所得视角（高分辨率 1080 宽输出）
+    const aspect = (mainCanvas.height || 1280) / (mainCanvas.width || 720);
+    const outW = 1080;
+    const outH = Math.round(outW * aspect);
     const off = document.createElement('canvas');
-    off.width = w;
-    off.height = h;
+    off.width = outW;
+    off.height = outH;
     const octx = off.getContext('2d');
-    const z = Math.max(1, Number(state.zoomLevel || 1));
-    if (z > 1.01) {
-      const cropW = w / z;
-      const cropH = h / z;
-      octx.drawImage(camVideo, (w - cropW) / 2, (h - cropH) / 2, cropW, cropH, 0, 0, w, h);
+    octx.fillStyle = '#000';
+    octx.fillRect(0, 0, outW, outH);
+    if (YinjiApp.drawCameraWithZoom) {
+      YinjiApp.drawCameraWithZoom(octx, camVideo, outW, outH, state.zoomLevel || 1.0);
     } else {
-      octx.drawImage(camVideo, 0, 0, w, h);
+      octx.drawImage(camVideo, 0, 0, outW, outH);
     }
 
     if ($('chkKeepOrig').checked) {
@@ -230,7 +228,7 @@
         0.96
       );
     }
-    drawWatermarkOnContext(octx, w, h);
+    drawWatermarkOnContext(octx, outW, outH);
     off.toBlob(
       (blob) => {
         const p = formatDateParts(getActiveDate());
