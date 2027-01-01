@@ -150,8 +150,14 @@
     } catch {}
   }
 
-  // ---------- 水印方向重力感应（自动模式支持横屏 90° 旋转，1:1 对标图2） ----------
+  // ---------- 水印方向重力感应（优先接收 Android 原生硬件加速度计事件 + 浏览器兜底） ----------
   function initOrientationSensor() {
+    global.addEventListener('yinji-orientation', (ev) => {
+      const ang = ev && typeof ev.angle === 'number' ? ev.angle : (ev && ev.detail && ev.detail.angle);
+      if (typeof ang === 'number') {
+        state.detectedAngle = ang;
+      }
+    });
     global.addEventListener('deviceorientation', (ev) => {
       if (typeof ev.gamma !== 'number' || typeof ev.beta !== 'number') return;
       if (Math.abs(ev.gamma) > 48 && Math.abs(ev.beta) < 45) {

@@ -12,7 +12,7 @@
   const media = YinjiApp.media;
 
   const mainCanvas = $('mainCanvas');
-  const ctx = mainCanvas.getContext('2d', { alpha: false });
+  const ctx = mainCanvas.getContext('2d', { alpha: true });
   const camVideo = $('camVideo');
   const srcVideo = $('srcVideo');
   const cameraApp = $('cameraApp');
@@ -164,7 +164,10 @@
     }
 
     ctx.save();
-    if (src) {
+    if (state.mode === 'camera' && YinjiApp.nativeCam && YinjiApp.nativeCam.isActive()) {
+      // 原生 CameraX 透底模式：清空画布保持 100% 透明，只在上层绘制清爽矢量水印与参考线
+      ctx.clearRect(0, 0, cw, ch);
+    } else if (src) {
       if (state.mode === 'camera') {
         drawCameraWithZoom(ctx, src, cw, ch, state.zoomLevel || 1.0);
       } else {
@@ -246,9 +249,19 @@
 
   let zoomPillTimer = null;
   function setZoomLevel(nextZoom, showHud = true) {
-    const clamped = Math.max(0.6, Math.min(5.0, Math.round(nextZoom * 20) / 20));
+    const minZ = (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive() && typeof state.nativeZoomMin === 'number')
+      ? Math.min(0.6, state.nativeZoomMin)
+      : 0.6;
+    const maxZ = (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive() && typeof state.nativeZoomMax === 'number')
+      ? Math.min(8.0, state.nativeZoomMax)
+      : 5.0;
+    const clamped = Math.max(minZ, Math.min(maxZ, Math.round(nextZoom * 20) / 20));
     state.zoomLevel = clamped;
-    applyHardwareZoomIfAvailable(clamped);
+    if (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive()) {
+      YinjiApp.nativeCam.setZoom(clamped).catch(() => {});
+    } else {
+      applyHardwareZoomIfAvailable(clamped);
+    }
     syncZoomUI();
 
     if (showHud) {
@@ -259,6 +272,25 @@
         clearTimeout(zoomPillTimer);
         zoomPillTimer = setTimeout(() => pill.classList.remove('show'), 950);
       }
+    }
+  }
+
+  let focusRingTimer = null;
+  function showFocusRingAndTrigger(clientX, clientY) {
+    if (!YinjiApp.nativeCam || !YinjiApp.nativeCam.isActive() || state.mode !== 'camera') return;
+    const shell = $('canvasShell');
+    const ring = $('focusRing');
+    if (!shell) return;
+    const rect = shell.getBoundingClientRect();
+    const nx = Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width));
+    const ny = Math.max(0.05, Math.min(0.95, (clientY - rect.top) / rect.height));
+    YinjiApp.nativeCam.focusAt(nx, ny).catch(() => {});
+    if (ring) {
+      ring.style.left = `${clientX - rect.left}px`;
+      ring.style.top = `${clientY - rect.top}px`;
+      ring.classList.add('show');
+      clearTimeout(focusRingTimer);
+      focusRingTimer = setTimeout(() => ring.classList.remove('show'), 700);
     }
   }
 
@@ -276,6 +308,7 @@
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
     if (!isHitWatermark(pt.cx, pt.cy)) {
       draggingWm = false;
+      showFocusRingAndTrigger(e.clientX, e.clientY);
       return;
     }
 
@@ -408,8 +441,16 @@
   $('btnQuickContent').onclick = () => openWmDrawer('paneContent');
   $('btnCloseWmDrawer').onclick = () => $('wmDrawer').classList.remove('show');
 
-  $('btnOpenMenu').onclick = () => $('settingsPage').classList.add('show');
-  $('btnCloseSettings').onclick = () => $('settingsPage').classList.remove('show');
+  $('btnOpenMenu').onclick = () => {
+    $('settingsPage').classList.add('show');
+    if (YinjiApp.syncNativePreviewBounds) YinjiApp.syncNativePreviewBounds(false);
+  };
+  $('btnCloseSettings').onclick = () => {
+    $('settingsPage').classList.remove('show');
+    if (YinjiApp.syncNativePreviewBounds && state.mode === 'camera') {
+      setTimeout(() => YinjiApp.syncNativePreviewBounds(true), 40);
+    }
+  };
   $('btnTopVerify').onclick = () => {
     showToast(`🛡️ 防伪码 ${state.antiCode} · 时间真实可验`);
     openWmDrawer('paneStyle');
@@ -434,6 +475,13 @@
     flashOn = !flashOn;
     const slash = $('flashSlash');
     if (slash) slash.style.display = flashOn ? 'none' : 'block';
+    if (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive()) {
+      try {
+        const res = await YinjiApp.nativeCam.setTorch(flashOn);
+        showToast(res && res.ok ? (flashOn ? '🔦 已开启硬件补光灯' : '已关闭补光灯') : '当前镜头无硬件闪光灯');
+        return;
+      } catch {}
+    }
     const track = state.camStream && state.camStream.getVideoTracks && state.camStream.getVideoTracks()[0];
     if (track && typeof track.applyConstraints === 'function') {
       try {
@@ -934,6 +982,12 @@
       document.fonts.load('600 22px "YinjiDIN"')
     ]).catch(() => {});
   }
+
+  global.addEventListener('resize', () => {
+    if (YinjiApp.syncNativePreviewBounds && state.mode === 'camera') {
+      YinjiApp.syncNativePreviewBounds(true);
+    }
+  });
 
   // 根据「默认启动上次页面」恢复上次停留在视频或照片页
   const initialNav = settings.restoreLastPage ? settingsApi.getLastNav() : 'videoCam';

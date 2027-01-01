@@ -556,11 +556,12 @@
 
     c.save();
     if (angle === -90) {
-      // 横屏左转（对标图2右侧竖向排布水印）
+      // 手机逆时针横握（顶部朝左）：以横向画面视角看，左下角位于竖屏右下沿，向上排布
       c.translate(W - padX - block.h, H - padY);
       c.rotate(-Math.PI / 2);
       renderTemplateBody(c, u, p, block);
     } else if (angle === 90) {
+      // 手机顺时针横握（顶部朝右）：以横向画面视角看，左下角位于竖屏左上沿，向下排布
       c.translate(padX + block.h, padY);
       c.rotate(Math.PI / 2);
       renderTemplateBody(c, u, p, block);
@@ -587,10 +588,26 @@
     }
 
     if (state.showBadge) {
-      drawCornerBadge(c, W, H, u, padX, padY);
+      if (angle === -90) {
+        c.save();
+        c.translate(W, 0);
+        c.rotate(-Math.PI / 2);
+        drawCornerBadge(c, H, W, u, padY, padX);
+        c.restore();
+      } else if (angle === 90) {
+        c.save();
+        c.translate(0, H);
+        c.rotate(Math.PI / 2);
+        drawCornerBadge(c, H, W, u, padY, padX);
+        c.restore();
+      } else {
+        drawCornerBadge(c, W, H, u, padX, padY);
+      }
     }
 
     c.restore();
+    if (angle === -90) return { x: W - padX - block.h, y: H - padY - block.w, w: block.h, h: block.w };
+    if (angle === 90) return { x: padX, y: padY, w: block.h, h: block.w };
     return { x: bx, y: by, w: block.w, h: block.h };
   }
 

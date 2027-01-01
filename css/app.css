@@ -49,6 +49,25 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 button { cursor: pointer; border: none; background: none; padding: 0; }
 button:active { opacity: 0.82; transform: scale(0.96); }
 
+/* 当 Android 原生 CameraX 硬件预览启用时，让取景框区域 100% 透底显示底层原生镜头 */
+body.native-cam-active,
+body.native-cam-active .camera-app,
+body.native-cam-active .stage-viewport,
+body.native-cam-active #mainCanvas {
+  background: transparent !important;
+}
+
+/* 对焦金框反馈 */
+.focus-ring {
+  position: absolute; width: 64px; height: 64px; border: 2px solid #f6c142;
+  border-radius: 8px; pointer-events: none; z-index: 24;
+  transform: translate(-50%, -50%) scale(1.25); opacity: 0;
+  transition: transform 0.18s ease-out, opacity 0.22s ease;
+}
+.focus-ring.show {
+  transform: translate(-50%, -50%) scale(1); opacity: 1;
+}
+
 /* 整体全屏架构 */
 .camera-app {
   display: flex; flex-direction: column;
@@ -153,10 +172,10 @@ button:active { opacity: 0.82; transform: scale(0.96); }
 }
 .zoom-hud-pill.show { opacity: 1; }
 
-/* 视频模式右侧竖排变焦栏 + 定位圆标（1:1 对标图1） */
+/* 右侧竖排变焦栏 + 定位圆标（视频与照片统一清爽定位，位于右下角官方水印上方，零遮挡） */
 .right-rail {
-  position: absolute; right: 12px; bottom: 266px; z-index: 18;
-  display: flex; flex-direction: column; align-items: center; gap: 9px;
+  position: absolute; right: 12px; bottom: 88px; z-index: 18;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
 .zoom-touch-zone {
   display: flex; flex-direction: column; align-items: center; gap: 9px;
@@ -174,65 +193,34 @@ button:active { opacity: 0.82; transform: scale(0.96); }
   border-color: #ffffff; background: rgba(0, 0, 0, 0.56);
 }
 .rail-locate {
-  margin-top: 10px; width: 40px; height: 40px; border-radius: 50%;
+  margin-top: 8px; width: 40px; height: 40px; border-radius: 50%;
   background: rgba(0, 0, 0, 0.36); color: #fff;
   display: flex; align-items: center; justify-content: center;
 }
 .rail-locate.spinning svg { animation: spin 0.9s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-/* 照片模式（1:1 严格对标您右图竖屏照片模式）：变焦与定位保持右侧竖排，位于右下角官方水印上方，彻底零遮挡 */
-.camera-app.mode-photo-sheet .right-rail {
-  right: 12px; left: auto; bottom: 88px;
-  flex-direction: column; align-items: center; gap: 10px;
-  pointer-events: auto;
-}
-.camera-app.mode-photo-sheet .zoom-touch-zone {
-  flex-direction: column; gap: 9px; padding: 6px 4px;
-}
-.camera-app.mode-photo-sheet .rail-locate {
-  position: static; margin-top: 8px;
-}
-
-/* ---------- 底部操作面板：视频模式悬浮暗底（图1） vs 照片模式纯白独立区（图2） ---------- */
+/* ---------- 底部操作面板：视频与照片统一采用清爽纯白独立底栏（彻底去除黑底遮挡水印！） ---------- */
 .hud-bottom {
-  position: absolute; left: 0; right: 0; bottom: calc(50px + var(--safe-bottom)); z-index: 20;
-  padding: 16px 12px 102px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.30) 68%, transparent 100%);
-  display: flex; flex-direction: column; gap: 12px;
-  pointer-events: none;
-}
-.hud-bottom > * { pointer-events: auto; }
-
-/* 照片模式纯白底栏（1:1 复刻图2：脱离取景器独立白底，不遮挡照片水印） */
-.camera-app.mode-photo-sheet .hud-bottom {
-  position: relative; bottom: auto; left: auto; right: auto;
+  position: relative;
   background: #ffffff; padding: 10px 12px 10px;
-  pointer-events: auto; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 12px;
+  flex-shrink: 0; z-index: 20;
 }
 
 .hud-quick-strip {
   display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center;
-  background: rgba(16, 16, 18, 0.48); backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px; overflow: hidden; height: 42px;
+  background: #f0f4f9; border-radius: 10px; overflow: hidden; height: 42px;
 }
-.hud-quick-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.2); }
+.hud-quick-sep { width: 1px; height: 18px; background: #dbe3ee; }
 .hud-quick-btn {
   height: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
-  color: #ffffff; font-size: 13px; font-weight: 600; padding: 0 8px;
+  color: #1f2937; font-size: 13px; font-weight: 600; padding: 0 8px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hud-quick-btn .dot-live {
   width: 7px; height: 7px; border-radius: 50%; background: #f6c142; flex-shrink: 0;
 }
-
-/* 照片模式浅蓝灰快捷双栏条（图2） */
-.camera-app.mode-photo-sheet .hud-quick-strip {
-  background: #f0f4f9; border: none; backdrop-filter: none;
-}
-.camera-app.mode-photo-sheet .hud-quick-sep { background: #dbe3ee; }
-.camera-app.mode-photo-sheet .hud-quick-btn { color: #1f2937; }
 
 /* 视频导入片头/当前/片尾进度条 */
 .video-hud-bar {
@@ -270,29 +258,25 @@ button:active { opacity: 0.82; transform: scale(0.96); }
 
 .album-thumb-btn {
   width: 48px; height: 48px; border-radius: 10px; overflow: hidden;
-  border: 2px solid rgba(255, 255, 255, 0.85);
+  border: 2px solid #d1d5db;
   background: linear-gradient(135deg, #4b5563, #9ca3af);
   display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 20px; position: relative;
 }
-.camera-app.mode-photo-sheet .album-thumb-btn { border-color: #d1d5db; }
 .album-thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: none; }
 .album-thumb-btn img.has-src { display: block; }
 
-/* 快门键：视频模式红心白环（图1），照片模式黑环白心（图2） */
+/* 快门键：视频模式红心黑环，照片模式白心黑环（统一白底风格清爽直观） */
 .shutter-btn {
   width: 74px; height: 74px; border-radius: 50%;
-  border: 4px solid #ffffff; padding: 4px;
+  border: 5px solid #18181b; padding: 4px;
   display: flex; align-items: center; justify-content: center;
-  background: transparent; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  background: #ffffff;
   touch-action: none;
 }
 .shutter-core {
   width: 100%; height: 100%; border-radius: 50%;
   background: var(--red); transition: all 0.18s ease;
-}
-.camera-app.mode-photo-sheet .shutter-btn {
-  border: 5px solid #18181b; box-shadow: none; background: #ffffff;
 }
 .camera-app.mode-photo-sheet .shutter-core { background: #ffffff; }
 .shutter-btn.recording { border-color: var(--red) !important; }
@@ -300,27 +284,19 @@ button:active { opacity: 0.82; transform: scale(0.96); }
   width: 28px; height: 28px; border-radius: 7px; background: var(--red) !important;
 }
 
-/* 右侧 [印] 按钮 */
+/* 右侧 [印] 按钮（纯白底栏清晰黑框风格） */
 .wm-entry-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 3px; color: #fff;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; color: #18181b;
 }
 .wm-stamp-box {
   width: 38px; height: 38px; border-radius: 9px;
-  border: 2px solid #ffffff;
+  border: 2px solid #18181b;
   display: flex; align-items: center; justify-content: center;
   font-size: 19px; font-weight: 800; line-height: 1;
-  background: rgba(0, 0, 0, 0.25);
-}
-.camera-app.mode-photo-sheet .wm-entry-btn { color: #18181b; }
-.camera-app.mode-photo-sheet .wm-stamp-box {
-  border-color: #18181b; background: transparent;
+  background: transparent;
 }
 .wm-entry-label {
-  font-size: 12px; font-weight: 600; color: #ffffff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
-}
-.camera-app.mode-photo-sheet .wm-entry-label {
-  color: #1f2937; text-shadow: none;
+  font-size: 12px; font-weight: 600; color: #1f2937;
 }
 
 /* 摄像头兜底提示 */

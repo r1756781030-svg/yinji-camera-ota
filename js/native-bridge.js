@@ -312,6 +312,40 @@
     };
   }
 
+  // ---------- Android 原生 CameraX 硬件相机桥接（v2.0.0+ 自动启用，旧壳无感降级） ----------
+  let nativeCamAvailable = null;
+
+  async function probeNativeCamera() {
+    if (!isNative()) return false;
+    if (nativeCamAvailable !== null) return nativeCamAvailable;
+    try {
+      const res = await callNative('YinjiCamera', 'ping', {});
+      nativeCamAvailable = Boolean(res && res.ok);
+      if (nativeCamAvailable && typeof res.angle === 'number') {
+        YinjiApp.state.detectedAngle = res.angle;
+      }
+      return nativeCamAvailable;
+    } catch {
+      nativeCamAvailable = false;
+      return false;
+    }
+  }
+
+  YinjiApp.nativeCam = {
+    probe: probeNativeCamera,
+    isActive: () => nativeCamAvailable === true,
+    startPreview: (facing) => callNative('YinjiCamera', 'startPreview', { facing }),
+    setPreviewBounds: (bounds) => callNative('YinjiCamera', 'setPreviewBounds', bounds),
+    setPreviewVisible: (visible) => callNative('YinjiCamera', 'setPreviewVisible', { visible }),
+    setZoom: (zoom) => callNative('YinjiCamera', 'setZoom', { zoom }),
+    setTorch: (on) => callNative('YinjiCamera', 'setTorch', { on }),
+    focusAt: (nx, ny) => callNative('YinjiCamera', 'focusAt', { nx, ny }),
+    updateWatermarkOverlay: (pngBase64) => callNative('YinjiCamera', 'updateWatermarkOverlay', { pngBase64 }),
+    takePhotoWithWatermark: (opts) => callNative('YinjiCamera', 'takePhotoWithWatermark', opts),
+    startVideoRecording: (fileName) => callNative('YinjiCamera', 'startVideoRecording', { fileName }),
+    stopVideoRecording: () => callNative('YinjiCamera', 'stopVideoRecording', {})
+  };
+
   YinjiApp.native = {
     isNative,
     getPlatform,

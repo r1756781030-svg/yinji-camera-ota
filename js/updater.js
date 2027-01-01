@@ -241,6 +241,7 @@
           showUpdateModal(pendingManifest, pendingBaseUrl);
         } else if ($('settingsPage')) {
           $('settingsPage').classList.add('show');
+          if (YinjiApp.syncNativePreviewBounds) YinjiApp.syncNativePreviewBounds(false);
           const sec = $('otaSection');
           if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth' }), 80);
         } else {

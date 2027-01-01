@@ -37,8 +37,42 @@
     };
   }
 
+  function syncNativePreviewBounds(visible = true) {
+    if (!YinjiApp.nativeCam || !YinjiApp.nativeCam.isActive()) return;
+    const shell = $('canvasShell');
+    if (!shell) return;
+    const rect = shell.getBoundingClientRect();
+    if (visible) document.body.classList.add('native-cam-active');
+    else document.body.classList.remove('native-cam-active');
+    YinjiApp.nativeCam.setPreviewBounds({
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height,
+      dpr: global.devicePixelRatio || 1,
+      visible
+    }).catch(() => {});
+  }
+  YinjiApp.syncNativePreviewBounds = syncNativePreviewBounds;
+
+  function renderTransparentWatermarkBase64(width, height) {
+    const off = document.createElement('canvas');
+    off.width = width;
+    off.height = height;
+    const octx = off.getContext('2d', { alpha: true });
+    octx.clearRect(0, 0, width, height);
+    drawWatermarkOnContext(octx, width, height);
+    const dataUrl = off.toDataURL('image/png');
+    const idx = dataUrl.indexOf(',');
+    return idx > -1 ? dataUrl.slice(idx + 1) : dataUrl;
+  }
+
   function stopCamera() {
     if (state.isRecording) stopLiveRecording();
+    if (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive()) {
+      document.body.classList.remove('native-cam-active');
+      YinjiApp.nativeCam.setPreviewVisible(false).catch(() => {});
+    }
     if (state.camStream) {
       state.camStream.getTracks().forEach((t) => t.stop());
       state.camStream = null;
@@ -52,7 +86,6 @@
       const devices = await navigator.mediaDevices.enumerateDevices();
       const vids = devices.filter((d) => d.kind === 'videoinput');
       if (!vids.length) return null;
-      // 优先精准命中 Android Camera2 主摄（camera2 0, facing back），防止拉到 2x 长焦或微距副摄
       const backList = vids.filter((d) => /back|rear|environment|后置/i.test(d.label || ''));
       const main0 = backList.find((d) => /\b0\b|camera2\s*0/i.test(d.label || ''));
       if (main0 && main0.deviceId) return main0.deviceId;
@@ -64,6 +97,24 @@
   async function startCamera() {
     stopCamera();
     $('camFallback').classList.remove('show');
+
+    // 优先启用 Android 原生 CameraX 硬件相机（真 1x 视野 / 真 0.6x 超广角 / 真对焦 / 真 4K）
+    if (YinjiApp.nativeCam && (await YinjiApp.nativeCam.probe())) {
+      try {
+        const res = await YinjiApp.nativeCam.startPreview(state.facingMode === 'user' ? 'front' : 'back');
+        state.nativeZoomMin = (res && typeof res.minZoom === 'number') ? res.minZoom : 0.6;
+        state.nativeZoomMax = (res && typeof res.maxZoom === 'number') ? res.maxZoom : 5.0;
+        state.camReady = true;
+        document.body.classList.add('native-cam-active');
+        setTimeout(() => syncNativePreviewBounds(true), 40);
+        setTimeout(() => syncNativePreviewBounds(true), 240);
+        return;
+      } catch (err) {
+        showCamFallback('原生相机启动失败', (err && err.message) || '请允许相机权限后重试');
+        return;
+      }
+    }
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showCamFallback(
         '当前容器不支持网页实时摄像头',
@@ -206,6 +257,8 @@
     return false;
   }
 
+  let nativeRecOverlayTimer = null;
+
   async function startLiveRecording() {
     if (!state.camReady) {
       showToast('请先开启摄像头');
@@ -216,6 +269,39 @@
     const mainCanvas = $('mainCanvas');
     if (mainCanvas.width % 2 !== 0) mainCanvas.width = Math.floor(mainCanvas.width / 2) * 2;
     if (mainCanvas.height % 2 !== 0) mainCanvas.height = Math.floor(mainCanvas.height / 2) * 2;
+
+    // 通道 1：Android 原生 CameraX + MediaCodec/MediaMuxer 标准 MP4 录像（真 1x/0.6x 视野 + 录中实时热改水印）
+    if (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive()) {
+      try {
+        const ts = formatDateParts(getActiveDate());
+        const fname = `水印实拍_${ts.dateStr.replace(/-/g, '')}_${ts.h}${ts.m}${ts.s}.mp4`;
+        const initPng = renderTransparentWatermarkBase64(mainCanvas.width, mainCanvas.height);
+        await YinjiApp.nativeCam.updateWatermarkOverlay(initPng);
+        const res = await YinjiApp.nativeCam.startVideoRecording(fname);
+        state.isRecording = true;
+        state.nativeRecording = true;
+        state.recStartMs = Date.now();
+        $('recBadge').classList.add('show');
+        const shutter = $('btnMainShutter');
+        if (shutter) shutter.classList.add('recording');
+
+        // 每 330ms 将最新动态秒数/热改时间同步给原生录像叠加层
+        clearInterval(nativeRecOverlayTimer);
+        nativeRecOverlayTimer = setInterval(() => {
+          if (!state.isRecording || !state.nativeRecording) return;
+          try {
+            const b64 = renderTransparentWatermarkBase64(mainCanvas.width, mainCanvas.height);
+            YinjiApp.nativeCam.updateWatermarkOverlay(b64).catch(() => {});
+          } catch {}
+        }, 330);
+
+        showToast(res && res.hasAudio ? '🔴 原生高清 MP4 录像中（含录音）' : '🔴 原生高清 MP4 录像中');
+        return;
+      } catch (err) {
+        showToast('启动原生录像失败：' + ((err && err.message) || err));
+        return;
+      }
+    }
 
     state.mp4Session = null;
     state.mediaRecorder = null;
@@ -310,6 +396,21 @@
     const shutter = $('btnMainShutter');
     if (shutter) shutter.classList.remove('recording');
 
+    if (state.nativeRecording && YinjiApp.nativeCam) {
+      state.nativeRecording = false;
+      clearInterval(nativeRecOverlayTimer);
+      nativeRecOverlayTimer = null;
+      showToast('正在封装并保存原生 MP4 视频...');
+      try {
+        const res = await YinjiApp.nativeCam.stopVideoRecording();
+        const kb = Math.max(1, Math.round(((res && res.bytes) || 0) / 1024));
+        showToast(`✅ 视频已存相册：${(res && res.displayPath) || 'DCIM/YinjiCamera'}（${kb} KB）`, 3600);
+      } catch (err) {
+        showToast('保存录像失败：' + ((err && err.message) || err), 3500);
+      }
+      return;
+    }
+
     if (state.mp4Session) {
       const session = state.mp4Session;
       state.mp4Session = null;
@@ -360,12 +461,48 @@
       setTimeout(() => flashEl.classList.remove('blink'), 110);
     }
 
-    const camVideo = $('camVideo');
     const mainCanvas = $('mainCanvas');
     const aspect = (mainCanvas.height || 1280) / (mainCanvas.width || 720);
-    // 根据设置中的「照片分辨率」动态决定输出长边
-    const resMap = { '3840x2160': 2160, '2560x1440': 1440, '1920x1080': 1080, '1280x720': 720 };
-    const outW = resMap[s.photoRes] || 1440;
+    const resMap = { '3840x2160': 3840, '2560x1440': 2560, '1920x1080': 1920, '1280x720': 1280 };
+
+    // 通道 1：Android 原生 CameraX 硬件 4K 拍照 + 1:1 透明矢量水印合成直存相册
+    if (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive()) {
+      try {
+        const p = formatDateParts(getActiveDate());
+        const fname = `水印拍照_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.jpg`;
+        const wmW = 1080;
+        const wmH = Math.round(wmW * aspect);
+        const wmBase64 = renderTransparentWatermarkBase64(wmW, wmH);
+        showToast('正在合成原厂高清水印照...');
+        const res = await YinjiApp.nativeCam.takePhotoWithWatermark({
+          fileName: fname,
+          watermarkPngBase64: wmBase64,
+          saveRawOrig: Boolean(s.saveOrigPhoto),
+          selfieMirror: Boolean(s.selfieMirror),
+          autoSave: true,
+          maxLongEdge: resMap[s.photoRes] || 2560,
+          targetAspect: (mainCanvas.width || 720) / (mainCanvas.height || 1280)
+        });
+        if (res && res.thumbDataUrl) {
+          const thumb = $('lastThumbImg');
+          const ph = $('lastThumbPlaceholder');
+          if (thumb) {
+            thumb.src = res.thumbDataUrl;
+            thumb.classList.add('has-src');
+            if (ph) ph.style.display = 'none';
+          }
+        }
+        const kb = Math.max(1, Math.round(((res && res.bytes) || 0) / 1024));
+        showToast(`✅ 原厂高清照已存相册：${(res && res.displayPath) || fname}（${kb} KB）`, 3200);
+      } catch (err) {
+        showToast('原生拍照失败：' + ((err && err.message) || err), 3500);
+      }
+      return;
+    }
+
+    const camVideo = $('camVideo');
+    const webResMap = { '3840x2160': 2160, '2560x1440': 1440, '1920x1080': 1080, '1280x720': 720 };
+    const outW = webResMap[s.photoRes] || 1440;
     const outH = Math.round(outW * aspect);
     const off = document.createElement('canvas');
     off.width = outW;
