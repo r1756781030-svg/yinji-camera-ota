@@ -1264,7 +1264,7 @@
       return;
     }
     lastExitPromptAt = now;
-    showToast('再滑一次返回退出印记水印相机', 1800);
+    showToast('再滑一次返回退出锐印相机', 1800);
   }
 
   function registerAndroidBackHandler() {

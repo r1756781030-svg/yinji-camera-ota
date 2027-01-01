@@ -1,17 +1,23 @@
 {
-  "name": "印记水印相机 Pro",
-  "short_name": "印记水印相机",
-  "description": "1:1 高精度水印相机，支持实拍录中改时间、高清视频烧录与拼图汇报",
+  "name": "锐印相机 Pro",
+  "short_name": "锐印相机",
+  "description": "锐印相机 (R) · 旗舰高清专业水印相机，支持 35 套模板、录中改时间、批量加字水印与边拍边拼",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0f19",
-  "theme_color": "#0b0f19",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
   "icons": [
     {
       "src": "./assets/icons/app-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
