@@ -360,6 +360,9 @@
   }
 
   function init() {
+    const saved = YinjiApp.storage && YinjiApp.storage.loadBatchState ? YinjiApp.storage.loadBatchState() : null;
+    if (saved && saved.collageLayout) studio.layout = saved.collageLayout;
+
     if ($('btnToggleLiveCollage')) {
       $('btnToggleLiveCollage').onclick = () => setLiveActive(!studio.liveActive, true);
     }
@@ -371,6 +374,7 @@
       $('selLiveCollageLayout').onchange = (e) => {
         studio.layout = e.target.value;
         if ($('selPhotoCollageLayout')) $('selPhotoCollageLayout').value = studio.layout;
+        if (YinjiApp.storage) YinjiApp.storage.saveBatchState({ collageLayout: studio.layout });
         renderLiveTray();
       };
     }
@@ -379,6 +383,7 @@
       $('selPhotoCollageLayout').onchange = (e) => {
         studio.layout = e.target.value;
         if ($('selLiveCollageLayout')) $('selLiveCollageLayout').value = studio.layout;
+        if (YinjiApp.storage) YinjiApp.storage.saveBatchState({ collageLayout: studio.layout });
         renderLiveTray();
       };
     }

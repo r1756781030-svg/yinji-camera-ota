@@ -386,6 +386,31 @@
     inp.value = (cur && cur.customText) || '';
   }
 
+  const BATCH_PERSIST_KEYS = [
+    'wmEnabled', 'timeMode', 'stepValue', 'stepUnit',
+    'naturalMin', 'naturalMax', 'naturalUnit', 'rangeDurationMin',
+    'textEnabled', 'textMode', 'textGlobal', 'textStyle', 'textFont',
+    'textColor', 'textSize', 'textAlpha', 'textAlign', 'textPosX', 'textPosY'
+  ];
+
+  // 启动即恢复上次保存的批量加字与批量水印常用配置
+  (function restoreBatchDefaults() {
+    const saved = YinjiApp.storage && YinjiApp.storage.loadBatchState ? YinjiApp.storage.loadBatchState() : null;
+    if (!saved || typeof saved !== 'object') return;
+    BATCH_PERSIST_KEYS.forEach((k) => {
+      if (Object.prototype.hasOwnProperty.call(saved, k) && saved[k] !== undefined && saved[k] !== null) {
+        batch[k] = saved[k];
+      }
+    });
+  })();
+
+  function persistBatch() {
+    if (!YinjiApp.storage || !YinjiApp.storage.saveBatchState) return;
+    const out = {};
+    BATCH_PERSIST_KEYS.forEach((k) => { out[k] = batch[k]; });
+    YinjiApp.storage.saveBatchState(out);
+  }
+
   function syncBatchUI() {
     const btnText = $('btnOpenBatchText');
     const btnWm = $('btnOpenBatchWm');
@@ -412,6 +437,7 @@
 
     renderTimelineList();
     syncPerPhotoTextInput();
+    persistBatch();
   }
 
   function openBatchDrawer(tabId) {
@@ -470,6 +496,7 @@
     }
 
     if ($('inpFixedStepVal')) {
+      $('inpFixedStepVal').value = batch.stepValue;
       $('inpFixedStepVal').oninput = (e) => {
         batch.stepValue = Math.max(0, parseFloat(e.target.value || '0'));
         rebuildTimeline(false);
@@ -478,6 +505,7 @@
       };
     }
     if ($('selFixedStepUnit')) {
+      $('selFixedStepUnit').value = batch.stepUnit;
       $('selFixedStepUnit').onchange = (e) => {
         batch.stepUnit = e.target.value;
         rebuildTimeline(false);
@@ -487,6 +515,7 @@
     }
 
     if ($('inpNatMin')) {
+      $('inpNatMin').value = batch.naturalMin;
       $('inpNatMin').oninput = (e) => {
         batch.naturalMin = Math.max(1, parseInt(e.target.value || '10', 10));
         rebuildTimeline(false);
@@ -495,6 +524,7 @@
       };
     }
     if ($('inpNatMax')) {
+      $('inpNatMax').value = batch.naturalMax;
       $('inpNatMax').oninput = (e) => {
         batch.naturalMax = Math.max(1, parseInt(e.target.value || '60', 10));
         rebuildTimeline(false);
@@ -503,6 +533,7 @@
       };
     }
     if ($('selNatUnit')) {
+      $('selNatUnit').value = batch.naturalUnit;
       $('selNatUnit').onchange = (e) => {
         batch.naturalUnit = e.target.value;
         rebuildTimeline(false);
@@ -520,6 +551,7 @@
       };
     }
     if ($('inpRangeDurMin')) {
+      $('inpRangeDurMin').value = batch.rangeDurationMin;
       $('inpRangeDurMin').oninput = (e) => {
         batch.rangeDurationMin = Math.max(1, parseInt(e.target.value || '30', 10));
         rebuildTimeline(false);
@@ -550,6 +582,7 @@
     }
 
     drawer.querySelectorAll('[data-text-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.textMode === batch.textMode);
       b.onclick = () => {
         batch.textMode = b.dataset.textMode;
         drawer.querySelectorAll('[data-text-mode]').forEach((x) => x.classList.toggle('active', x === b));
@@ -616,40 +649,55 @@
     }
 
     drawer.querySelectorAll('[data-tstyle]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tstyle === batch.textStyle);
       b.onclick = () => {
         batch.textStyle = b.dataset.tstyle;
         drawer.querySelectorAll('[data-tstyle]').forEach((x) => x.classList.toggle('active', x === b));
+        persistBatch();
       };
     });
 
     if ($('selBatchTextFont')) {
-      $('selBatchTextFont').onchange = (e) => { batch.textFont = e.target.value; };
+      $('selBatchTextFont').value = batch.textFont;
+      $('selBatchTextFont').onchange = (e) => { batch.textFont = e.target.value; persistBatch(); };
     }
     if ($('selBatchTextAlign')) {
-      $('selBatchTextAlign').onchange = (e) => { batch.textAlign = e.target.value; };
+      $('selBatchTextAlign').value = batch.textAlign;
+      $('selBatchTextAlign').onchange = (e) => { batch.textAlign = e.target.value; persistBatch(); };
     }
 
     drawer.querySelectorAll('[data-tcolor]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tcolor === batch.textColor);
       b.onclick = () => {
         batch.textColor = b.dataset.tcolor;
         if ($('inpBatchTextColor')) $('inpBatchTextColor').value = batch.textColor;
         drawer.querySelectorAll('[data-tcolor]').forEach((x) => x.classList.toggle('active', x === b));
+        persistBatch();
       };
     });
     if ($('inpBatchTextColor')) {
-      $('inpBatchTextColor').oninput = (e) => { batch.textColor = e.target.value; };
+      $('inpBatchTextColor').value = batch.textColor;
+      $('inpBatchTextColor').oninput = (e) => { batch.textColor = e.target.value; persistBatch(); };
     }
 
     if ($('rngBatchTextSize')) {
+      const szPct = Math.round((batch.textSize || 1) * 100);
+      $('rngBatchTextSize').value = szPct;
+      if ($('lblBatchTextSize')) $('lblBatchTextSize').textContent = `${szPct}%`;
       $('rngBatchTextSize').oninput = (e) => {
         batch.textSize = parseInt(e.target.value, 10) / 100;
         if ($('lblBatchTextSize')) $('lblBatchTextSize').textContent = `${e.target.value}%`;
+        persistBatch();
       };
     }
     if ($('rngBatchTextAlpha')) {
+      const alPct = Math.round((batch.textAlpha || 0.96) * 100);
+      $('rngBatchTextAlpha').value = alPct;
+      if ($('lblBatchTextAlpha')) $('lblBatchTextAlpha').textContent = `${alPct}%`;
       $('rngBatchTextAlpha').oninput = (e) => {
         batch.textAlpha = parseInt(e.target.value, 10) / 100;
         if ($('lblBatchTextAlpha')) $('lblBatchTextAlpha').textContent = `${e.target.value}%`;
+        persistBatch();
       };
     }
 
@@ -662,6 +710,7 @@
         if (coords) {
           batch.textPosX = coords[0];
           batch.textPosY = coords[1];
+          persistBatch();
         }
       };
     });

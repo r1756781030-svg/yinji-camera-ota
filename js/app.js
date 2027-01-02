@@ -419,9 +419,12 @@
     if (draggingText && YinjiApp.batch) {
       YinjiApp.batch.textPosX = Math.max(0.02, Math.min(0.98, dragOrigTextPosX + dx));
       YinjiApp.batch.textPosY = Math.max(0.02, Math.min(0.98, dragOrigTextPosY + dy));
+      YinjiApp.storage.saveBatchState({ textPosX: YinjiApp.batch.textPosX, textPosY: YinjiApp.batch.textPosY });
     } else if (draggingWm) {
       state.posX = Math.max(0.02, Math.min(0.98, dragOrigPosX + dx));
       state.posY = Math.max(0.04, Math.min(0.98, dragOrigPosY + dy));
+      state.posPreset = 'custom';
+      YinjiApp.storage.saveWatermarkState();
     }
   });
 
@@ -862,6 +865,7 @@
           return;
         }
         state.template = t.id;
+        YinjiApp.storage.saveWatermarkState();
         document.querySelectorAll('.tpl-item').forEach((el) => el.classList.remove('active'));
         btn.classList.add('active');
         showToast(`已切换：${t.name}（再点进入编辑）`, 1600);
@@ -877,46 +881,88 @@
       buildTemplateCards();
     };
   }
+  // 启动时将本地自动记忆的水印参数全部回填到表单控件
+  function syncWatermarkFormFromState() {
+    const setVal = (id, v) => { if ($(id) && v !== undefined && v !== null) $(id).value = v; };
+    setVal('selTimeSep', state.timeSep);
+    setVal('selSecStyle', state.secStyle);
+    setVal('inpLocation', state.location);
+    setVal('inpWeather', state.weather);
+    setVal('inpPerson', state.person);
+    setVal('inpTitle', state.title);
+    setVal('inpCoord', state.coord);
+    setVal('inpRows', state.rowsText);
+    setVal('inpNote', state.note);
+    setVal('inpPlateNo', state.plateNo);
+    setVal('inpCountVal', state.countVal);
+    setVal('inpRebarCount', state.rebarCount);
+    setVal('inpContactPhone', state.contactPhone);
+    setVal('inpBabyName', state.babyName);
+    setVal('inpBabyDays', state.babyDays);
+    setVal('inpBabyZodiac', state.babyZodiac);
+    setVal('inpAccent', state.accent);
+    setVal('inpBadgeBrand', state.badgeBrand);
+    setVal('inpAntiCode', state.antiCode);
+    setVal('inpCollageTitle', state.collageTitle);
+    if ($('chkShowBadge')) $('chkShowBadge').checked = Boolean(state.showBadge);
+    if ($('chkHighContrast')) $('chkHighContrast').checked = Boolean(state.highContrastBg);
+    const scalePct = Math.round((state.scale || 1) * 100);
+    const alphaPct = Math.round((state.alpha || 1) * 100);
+    if ($('rngScale')) $('rngScale').value = scalePct;
+    if ($('lblScale')) $('lblScale').textContent = scalePct + '%';
+    if ($('rngAlpha')) $('rngAlpha').value = alphaPct;
+    if ($('lblAlpha')) $('lblAlpha').textContent = alphaPct + '%';
+    document.querySelectorAll('.pos-btn[data-pos]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.pos === state.posPreset);
+    });
+  }
+  syncWatermarkFormFromState();
   buildTemplateCategories();
   buildTemplateCards();
 
-  $('selTimeSep').onchange = (e) => { state.timeSep = e.target.value; refreshTemplatePreviews(); };
-  $('selSecStyle').onchange = (e) => { state.secStyle = e.target.value; refreshTemplatePreviews(); };
-  $('inpLocation').oninput = (e) => { state.location = e.target.value; };
-  $('inpWeather').oninput = (e) => { state.weather = e.target.value; };
-  $('inpPerson').oninput = (e) => { state.person = e.target.value; };
-  $('inpTitle').oninput = (e) => { state.title = e.target.value; };
-  $('inpCoord').oninput = (e) => { state.coord = e.target.value; };
-  $('inpRows').oninput = (e) => { state.rowsText = e.target.value; };
-  $('inpNote').oninput = (e) => { state.note = e.target.value; };
-  if ($('inpPlateNo')) $('inpPlateNo').oninput = (e) => { state.plateNo = e.target.value; };
-  if ($('inpCountVal')) $('inpCountVal').oninput = (e) => { state.countVal = e.target.value; };
-  if ($('inpRebarCount')) $('inpRebarCount').oninput = (e) => { state.rebarCount = e.target.value; };
-  if ($('inpContactPhone')) $('inpContactPhone').oninput = (e) => { state.contactPhone = e.target.value; };
-  if ($('inpBabyName')) $('inpBabyName').oninput = (e) => { state.babyName = e.target.value; };
-  if ($('inpBabyDays')) $('inpBabyDays').oninput = (e) => { state.babyDays = e.target.value; };
-  if ($('inpBabyZodiac')) $('inpBabyZodiac').oninput = (e) => { state.babyZodiac = e.target.value; };
-  $('inpAccent').oninput = (e) => { state.accent = e.target.value; };
-  $('inpBadgeBrand').oninput = (e) => { state.badgeBrand = e.target.value; };
-  $('inpAntiCode').oninput = (e) => { state.antiCode = e.target.value; };
-  $('chkShowBadge').onchange = (e) => { state.showBadge = e.target.checked; };
-  $('chkHighContrast').onchange = (e) => { state.highContrastBg = e.target.checked; };
+  const rememberWm = () => YinjiApp.storage.saveWatermarkState();
+  $('selTimeSep').onchange = (e) => { state.timeSep = e.target.value; rememberWm(); refreshTemplatePreviews(); };
+  $('selSecStyle').onchange = (e) => { state.secStyle = e.target.value; rememberWm(); refreshTemplatePreviews(); };
+  $('inpLocation').oninput = (e) => { state.location = e.target.value; rememberWm(); };
+  $('inpWeather').oninput = (e) => { state.weather = e.target.value; rememberWm(); };
+  $('inpPerson').oninput = (e) => { state.person = e.target.value; rememberWm(); };
+  $('inpTitle').oninput = (e) => { state.title = e.target.value; rememberWm(); };
+  $('inpCoord').oninput = (e) => { state.coord = e.target.value; rememberWm(); };
+  $('inpRows').oninput = (e) => { state.rowsText = e.target.value; rememberWm(); };
+  $('inpNote').oninput = (e) => { state.note = e.target.value; rememberWm(); };
+  if ($('inpPlateNo')) $('inpPlateNo').oninput = (e) => { state.plateNo = e.target.value; rememberWm(); };
+  if ($('inpCountVal')) $('inpCountVal').oninput = (e) => { state.countVal = e.target.value; rememberWm(); };
+  if ($('inpRebarCount')) $('inpRebarCount').oninput = (e) => { state.rebarCount = e.target.value; rememberWm(); };
+  if ($('inpContactPhone')) $('inpContactPhone').oninput = (e) => { state.contactPhone = e.target.value; rememberWm(); };
+  if ($('inpBabyName')) $('inpBabyName').oninput = (e) => { state.babyName = e.target.value; rememberWm(); };
+  if ($('inpBabyDays')) $('inpBabyDays').oninput = (e) => { state.babyDays = e.target.value; rememberWm(); };
+  if ($('inpBabyZodiac')) $('inpBabyZodiac').oninput = (e) => { state.babyZodiac = e.target.value; rememberWm(); };
+  if ($('inpCollageTitle')) $('inpCollageTitle').oninput = (e) => { state.collageTitle = e.target.value; rememberWm(); };
+  $('inpAccent').oninput = (e) => { state.accent = e.target.value; rememberWm(); };
+  $('inpBadgeBrand').oninput = (e) => { state.badgeBrand = e.target.value; rememberWm(); };
+  $('inpAntiCode').oninput = (e) => { state.antiCode = e.target.value; rememberWm(); };
+  $('chkShowBadge').onchange = (e) => { state.showBadge = e.target.checked; rememberWm(); };
+  $('chkHighContrast').onchange = (e) => { state.highContrastBg = e.target.checked; rememberWm(); };
   $('rngScale').oninput = (e) => {
     state.scale = e.target.value / 100;
     $('lblScale').textContent = e.target.value + '%';
+    rememberWm();
   };
   $('rngAlpha').oninput = (e) => {
     state.alpha = e.target.value / 100;
     $('lblAlpha').textContent = e.target.value + '%';
+    rememberWm();
   };
 
-  document.querySelectorAll('.pos-btn').forEach((b) => {
+  document.querySelectorAll('.pos-btn[data-pos]').forEach((b) => {
     b.onclick = () => {
-      document.querySelectorAll('.pos-btn').forEach((x) => x.classList.remove('active'));
+      document.querySelectorAll('.pos-btn[data-pos]').forEach((x) => x.classList.remove('active'));
       b.classList.add('active');
       const [x, y] = POS_MAP[b.dataset.pos];
+      state.posPreset = b.dataset.pos;
       state.posX = x;
       state.posY = y;
+      rememberWm();
     };
   });
 
@@ -1028,7 +1074,8 @@
       const im = new Image();
       im.onload = () => {
         state.logoImg = im;
-        showToast('自定义 Logo 已加载');
+        YinjiApp.storage.saveLogoImage(im);
+        showToast('自定义 Logo 已加载并记住');
       };
       im.src = r.result;
     };
@@ -1036,6 +1083,7 @@
   };
   $('btnClearLogo').onclick = () => {
     state.logoImg = null;
+    YinjiApp.storage.clearLogoImage();
     showToast('已清除 Logo');
   };
   $('btnGenCode').onclick = () => {
@@ -1044,6 +1092,7 @@
     for (let i = 0; i < 14; i++) s += chars[Math.floor(Math.random() * chars.length)];
     state.antiCode = s;
     $('inpAntiCode').value = s;
+    YinjiApp.storage.saveWatermarkState();
   };
 
   // ---------- 实时定位与静默刷新 ----------
@@ -1077,6 +1126,7 @@
 
       state.location = loc.address;
       $('inpLocation').value = loc.address;
+      YinjiApp.storage.saveWatermarkState();
       if (hint) {
         hint.style.color = '#86efac';
         hint.textContent = `✅ 已更新（${loc.source || '定位'}）：${loc.address}`;
@@ -1174,13 +1224,8 @@
         const pr = YinjiApp.storage.getPresets()[b.dataset.load];
         if (!pr) return;
         Object.assign(state, pr.data);
-        $('inpLocation').value = state.location;
-        $('inpWeather').value = state.weather;
-        $('inpPerson').value = state.person;
-        $('inpTitle').value = state.title;
-        $('inpRows').value = state.rowsText;
-        $('inpBadgeBrand').value = state.badgeBrand;
-        $('inpAccent').value = state.accent;
+        syncWatermarkFormFromState();
+        YinjiApp.storage.saveWatermarkState(true);
         buildTemplateCards();
         showToast('已应用预设：' + pr.name);
         $('settingsPage').classList.remove('show');
@@ -1338,6 +1383,11 @@
   }
 
   registerAndroidBackHandler();
+
+  global.addEventListener('pagehide', () => YinjiApp.storage.saveWatermarkState(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') YinjiApp.storage.saveWatermarkState(true);
+  });
 
   // 根据「默认启动上次页面」恢复上次停留在视频或照片页
   const initialNav = settings.restoreLastPage ? settingsApi.getLastNav() : 'videoCam';
