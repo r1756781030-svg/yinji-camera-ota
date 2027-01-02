@@ -973,21 +973,28 @@
     });
 
     if (YinjiApp.batch) YinjiApp.batch.syncBatchUI();
+    if (YinjiApp.annotateStudio) YinjiApp.annotateStudio.syncUI();
   }
 
   function renderSinglePhotoToBlob(p, idx, quality = 0.95) {
     const batch = YinjiApp.batch;
     const dt = batch ? batch.getPhotoDate(idx) : new Date(state.baseEpochMs);
-    const off = document.createElement('canvas');
-    off.width = p.img.width;
-    off.height = p.img.height;
-    const octx = off.getContext('2d');
-    octx.drawImage(p.img, 0, 0);
-    if (!batch || batch.wmEnabled) {
-      drawWatermarkOnContext(octx, off.width, off.height, dt);
+    let off;
+    if (YinjiApp.annotateStudio && typeof YinjiApp.annotateStudio.renderProcessedPhotoCanvas === 'function') {
+      off = YinjiApp.annotateStudio.renderProcessedPhotoCanvas(p, idx, dt, 0);
     }
-    if (batch && batch.textEnabled) {
-      batch.drawBatchTextOnContext(octx, off.width, off.height, idx, dt);
+    if (!off) {
+      off = document.createElement('canvas');
+      off.width = p.img.width;
+      off.height = p.img.height;
+      const octx = off.getContext('2d');
+      octx.drawImage(p.img, 0, 0);
+      if (!batch || batch.wmEnabled) {
+        drawWatermarkOnContext(octx, off.width, off.height, dt);
+      }
+      if (batch && batch.textEnabled) {
+        batch.drawBatchTextOnContext(octx, off.width, off.height, idx, dt);
+      }
     }
     return new Promise((resolve) => {
       off.toBlob((blob) => resolve({ blob, dt }), 'image/jpeg', quality);
@@ -1000,8 +1007,9 @@
       return;
     }
     const batch = YinjiApp.batch;
-    if (batch && !batch.wmEnabled && !batch.textEnabled) {
-      showToast('请至少开启「批量加文字」或「批量加水印」其中一项');
+    const hasCustomEdits = state.photos.some((p) => (p.strokes && p.strokes.length) || (p.cropRatio && p.cropRatio !== 'orig'));
+    if (batch && !batch.wmEnabled && !batch.textEnabled && !hasCustomEdits) {
+      showToast('请至少开启「批量加文字」「批量加水印」或进行标注/裁剪');
       return;
     }
     if (batch) batch.rebuildTimeline(false);
@@ -1043,7 +1051,12 @@
       if (blob) {
         const dp = formatDateParts(dt);
         const fname = `印记批量_${String(i + 1).padStart(2, '0')}_${dp.dateStr.replace(/-/g, '')}_${dp.h}${dp.m}${dp.s}.jpg`;
-        const res = await YinjiApp.native.saveBlobToGallery(blob, fname, 'image', { silent: true });
+        let res = await YinjiApp.native.saveBlobToGallery(blob, fname, 'image', { silent: true });
+        // 单张保存偶发失败时自动重试 1 次，提高大批量导出成功率
+        if (!res || !res.ok) {
+          await new Promise((r) => setTimeout(r, 220));
+          res = await YinjiApp.native.saveBlobToGallery(blob, fname, 'image', { silent: true });
+        }
         if (res && res.ok) okCount++;
         lastBlob = blob;
         lastName = fname;

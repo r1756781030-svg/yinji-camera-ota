@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon-512.png" />
   <title>锐印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010202" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010203" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -161,10 +161,37 @@
       <div class="photo-hud-bar" id="photoBar">
         <div id="photoStrip" class="photo-strip" style="display:none;"></div>
         <div class="batch-tool-row">
-          <button class="batch-tool-btn" id="btnPickPhotos">📂 多选照片</button>
-          <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 批量加字</button>
-          <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 批量水印</button>
-          <button class="batch-tool-btn danger" id="btnClearPhotos">🗑️ 清空</button>
+          <button class="batch-tool-btn" id="btnPickPhotos">📂 多选</button>
+          <button class="batch-tool-btn" id="btnOpenAnnotate">🖍️ 标注/裁剪</button>
+          <button class="batch-tool-btn" id="btnOpenBatchText">✍️ 加字</button>
+          <button class="batch-tool-btn active-tool" id="btnOpenBatchWm">🕒 水印</button>
+          <button class="batch-tool-btn danger" id="btnClearPhotos">🗑️</button>
+        </div>
+        <!-- 现场标注画笔 + 智能无损裁剪工具条（默认折叠，点「标注/裁剪」展开） -->
+        <div id="annotateBar" class="annotate-bar" style="display:none;">
+          <div class="ann-row">
+            <button class="ann-chip active" data-ann-tool="none">✋ 拖动</button>
+            <button class="ann-chip" data-ann-tool="rect">🟥 红框</button>
+            <button class="ann-chip" data-ann-tool="arrow">↗ 箭头</button>
+            <button class="ann-chip" data-ann-tool="pen">✏️ 画笔</button>
+            <button class="ann-chip" data-ann-tool="mosaic">🏁 马赛克</button>
+            <button class="ann-chip" id="btnAnnUndo">↩ 撤销</button>
+            <button class="ann-chip danger" id="btnAnnClear">清空</button>
+          </div>
+          <div class="ann-row">
+            <span class="ann-lbl">颜色</span>
+            <button class="ann-dot active" data-ann-color="#ef4444" style="background:#ef4444;"></button>
+            <button class="ann-dot" data-ann-color="#facc15" style="background:#facc15;"></button>
+            <button class="ann-dot" data-ann-color="#3b82f6" style="background:#3b82f6;"></button>
+            <button class="ann-dot" data-ann-color="#ffffff" style="background:#ffffff;"></button>
+            <span class="ann-lbl" style="margin-left:4px;">裁剪</span>
+            <button class="ann-chip active" data-crop-ratio="orig">原图</button>
+            <button class="ann-chip" data-crop-ratio="4:3">4:3</button>
+            <button class="ann-chip" data-crop-ratio="3:4">3:4</button>
+            <button class="ann-chip" data-crop-ratio="16:9">16:9</button>
+            <button class="ann-chip" data-crop-ratio="1:1">1:1</button>
+            <button class="ann-chip" id="btnCropApplyAll" style="color:#93c5fd;">全图</button>
+          </div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <button class="btn btn-primary" id="btnExportPhotos" style="flex:1;padding:8px 8px;font-size:12px;">💾 批量导出</button>
@@ -942,20 +969,21 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010202"></script>
-  <script src="./js/state.js?v=2027010202"></script>
-  <script src="./js/time-engine.js?v=2027010202"></script>
-  <script src="./js/settings.js?v=2027010202"></script>
-  <script src="./js/watermark-pack.js?v=2027010202"></script>
-  <script src="./js/watermark.js?v=2027010202"></script>
-  <script src="./js/batch-studio.js?v=2027010202"></script>
-  <script src="./js/collage-studio.js?v=2027010202"></script>
-  <script src="./js/report-exporter.js?v=2027010202"></script>
-  <script src="./js/native-bridge.js?v=2027010202"></script>
-  <script src="./js/mp4-muxer.js?v=2027010202"></script>
-  <script src="./js/mp4-recorder.js?v=2027010202"></script>
-  <script src="./js/media.js?v=2027010202"></script>
-  <script src="./js/updater.js?v=2027010202"></script>
-  <script src="./js/app.js?v=2027010202"></script>
+  <script src="./js/config.js?v=2027010203"></script>
+  <script src="./js/state.js?v=2027010203"></script>
+  <script src="./js/time-engine.js?v=2027010203"></script>
+  <script src="./js/settings.js?v=2027010203"></script>
+  <script src="./js/watermark-pack.js?v=2027010203"></script>
+  <script src="./js/watermark.js?v=2027010203"></script>
+  <script src="./js/batch-studio.js?v=2027010203"></script>
+  <script src="./js/annotate-studio.js?v=2027010203"></script>
+  <script src="./js/collage-studio.js?v=2027010203"></script>
+  <script src="./js/report-exporter.js?v=2027010203"></script>
+  <script src="./js/native-bridge.js?v=2027010203"></script>
+  <script src="./js/mp4-muxer.js?v=2027010203"></script>
+  <script src="./js/mp4-recorder.js?v=2027010203"></script>
+  <script src="./js/media.js?v=2027010203"></script>
+  <script src="./js/updater.js?v=2027010203"></script>
+  <script src="./js/app.js?v=2027010203"></script>
 </body>
 </html>

@@ -20,6 +20,7 @@
     liveActive: false,
     layout: 'grid4',
     theme: 'light', // light(白底汇报风) | dark(深色高级风)
+    showCellCaption: true, // 是否在拼图每格下方附带「图N · 时间 · 说明」工程汇报条
     liveShots: [] // [{ url, img, dateMs, location, note }]
   });
 
@@ -212,13 +213,25 @@
       cx.fillText(headerSub, gap + 6, 80);
     };
 
-    // 关键修复：永远使用完整原图比例(contain/keepAspect)，彻底杜绝裁切导致水印被切一半！
+    // 关键修复：永远使用完整原图比例(contain/keepAspect)，并同步渲染裁剪与现场标注，彻底杜绝裁切水印！
     const drawItemIntoSub = (item, idx, sw, sh, keepAspect = false) => {
       const sub = document.createElement('canvas');
       sub.width = sw;
       sub.height = sh;
       const sc = sub.getContext('2d');
-      if (keepAspect) {
+      if (!alreadyWatermarked && YinjiApp.annotateStudio) {
+        // 先产出带裁剪与现场标注的中间画布，再按比例放入格子
+        const baseSz = YinjiApp.annotateStudio.getPhotoCropSize(item, Math.max(sw, sh, 1080));
+        const baseCv = document.createElement('canvas');
+        baseCv.width = baseSz.cw;
+        baseCv.height = baseSz.ch;
+        YinjiApp.annotateStudio.drawCroppedPhotoAndStrokes(baseCv.getContext('2d'), item, baseSz.cw, baseSz.ch);
+        if (keepAspect) {
+          sc.drawImage(baseCv, 0, 0, sw, sh);
+        } else {
+          drawContainImg(sc, baseCv, 0, 0, sw, sh, isLight ? '#e2e8f0' : '#0f172a');
+        }
+      } else if (keepAspect) {
         sc.drawImage(item.img, 0, 0, sw, sh);
       } else {
         drawContainImg(sc, item.img, 0, 0, sw, sh, isLight ? '#e2e8f0' : '#0f172a');
@@ -229,6 +242,37 @@
         if (batch && batch.textEnabled) batch.drawBatchTextOnContext(sc, sw, sh, idx, dt);
       }
       return sub;
+    };
+
+    const drawCellCaptionStrip = (item, idx, x, y, w, capH) => {
+      const dt = (!alreadyWatermarked && batch) ? batch.getPhotoDate(idx) : new Date(item.dateMs || state.baseEpochMs);
+      const dp = formatDateParts(dt);
+      const noteTxt = (!alreadyWatermarked && batch && batch.textEnabled)
+        ? batch.getPhotoText(idx, dt)
+        : (item.customText || item.note || state.note || item.location || state.location || '');
+
+      cx.fillStyle = cardCol;
+      cx.fillRect(x, y, w, capH);
+
+      roundRect(cx, x + 10, y + 10, 62, 26, 13);
+      cx.fillStyle = '#2563eb';
+      cx.fill();
+      cx.fillStyle = '#ffffff';
+      cx.font = '800 15px -apple-system, sans-serif';
+      cx.textAlign = 'center';
+      cx.textBaseline = 'middle';
+      cx.fillText(`图 ${idx + 1}`, x + 41, y + 23);
+      cx.textAlign = 'left';
+
+      cx.fillStyle = titleCol;
+      cx.font = '700 18px "YinjiDIN", -apple-system, sans-serif';
+      cx.textBaseline = 'middle';
+      cx.fillText(`${dp.h}:${dp.m}:${dp.s}`, x + 80, y + 23);
+
+      cx.fillStyle = subCol;
+      cx.font = '500 16px -apple-system, "PingFang SC", sans-serif';
+      const rightTxt = wrapSimple(cx, noteTxt, Math.max(80, w - 180))[0] || '';
+      cx.fillText(rightTxt, x + 166, y + 23);
     };
 
     if (layout === 'long_v') {
@@ -320,8 +364,13 @@
       const cols = layout === 'grid9' ? 3 : 2;
       const rows = Math.ceil(items.length / cols);
       const cellW = cols === 3 ? 560 : 760;
-      const imgAspect = items[0].img.height / Math.max(1, items[0].img.width);
-      const cellH = Math.max(420, Math.min(1380, Math.round(cellW * imgAspect)));
+      const firstCrop = (!alreadyWatermarked && YinjiApp.annotateStudio)
+        ? YinjiApp.annotateStudio.getCropRect(items[0].img.width, items[0].img.height, items[0].cropRatio || 'orig')
+        : { sw: items[0].img.width, sh: items[0].img.height };
+      const imgAspect = firstCrop.sh / Math.max(1, firstCrop.sw);
+      const imgCellH = Math.max(420, Math.min(1380, Math.round(cellW * imgAspect)));
+      const capH = studio.showCellCaption ? 46 : 0;
+      const cellH = imgCellH + capH;
       W = cols * cellW + (cols + 1) * gap;
       H = headerH + rows * cellH + (rows + 1) * gap;
       c.width = W;
@@ -334,14 +383,17 @@
         const row = Math.floor(idx / cols);
         const x = gap + col * (cellW + gap);
         const y = headerH + gap + row * (cellH + gap);
-        // 若与格子纵横比几乎一致(<4%差异)直接整图铺入，否则用 contain 完整保留绝不裁切水印
-        const curRatio = it.img.height / Math.max(1, it.img.width);
-        const sameAspect = Math.abs(curRatio - (cellH / cellW)) < 0.04;
-        const sub = drawItemIntoSub(it, idx, cellW, cellH, sameAspect);
+        const itCrop = (!alreadyWatermarked && YinjiApp.annotateStudio)
+          ? YinjiApp.annotateStudio.getCropRect(it.img.width, it.img.height, it.cropRatio || 'orig')
+          : { sw: it.img.width, sh: it.img.height };
+        const curRatio = itCrop.sh / Math.max(1, itCrop.sw);
+        const sameAspect = Math.abs(curRatio - (imgCellH / cellW)) < 0.04;
+        const sub = drawItemIntoSub(it, idx, cellW, imgCellH, sameAspect);
         cx.save();
         roundRect(cx, x, y, cellW, cellH, 12);
         cx.clip();
         cx.drawImage(sub, x, y);
+        if (capH > 0) drawCellCaptionStrip(it, idx, x, y + imgCellH, cellW, capH);
         cx.restore();
       });
     }

@@ -148,10 +148,16 @@
       const p = state.photos[state.photoIdx];
       if (p) {
         src = p.img;
-        const maxEdge = 1280;
-        const r = Math.min(1, maxEdge / Math.max(p.img.width, p.img.height));
-        cw = Math.max(360, Math.round(p.img.width * r));
-        ch = Math.max(360, Math.round(p.img.height * r));
+        if (YinjiApp.annotateStudio) {
+          const sz = YinjiApp.annotateStudio.getPhotoCropSize(p, 1280);
+          cw = sz.cw;
+          ch = sz.ch;
+        } else {
+          const maxEdge = 1280;
+          const r = Math.min(1, maxEdge / Math.max(p.img.width, p.img.height));
+          cw = Math.max(360, Math.round(p.img.width * r));
+          ch = Math.max(360, Math.round(p.img.height * r));
+        }
       } else {
         cw = 720;
         ch = 960;
@@ -170,6 +176,8 @@
     } else if (src) {
       if (state.mode === 'camera') {
         drawCameraWithZoom(ctx, src, cw, ch, state.zoomLevel || 1.0);
+      } else if (state.mode === 'photo' && YinjiApp.annotateStudio && state.photos[state.photoIdx]) {
+        YinjiApp.annotateStudio.drawCroppedPhotoAndStrokes(ctx, state.photos[state.photoIdx], cw, ch);
       } else {
         ctx.drawImage(src, 0, 0, cw, ch);
       }
@@ -345,6 +353,12 @@
 
     const pt = clientToCanvasPoint(e.clientX, e.clientY);
 
+    // 照片编辑模式下若开启了「现场标注画笔」（红框/箭头/画笔/马赛克），优先进入绘制
+    if (YinjiApp.annotateStudio && YinjiApp.annotateStudio.isDrawingActive()) {
+      YinjiApp.annotateStudio.beginStroke(pt.cx / Math.max(1, pt.cw), pt.cy / Math.max(1, pt.ch));
+      return;
+    }
+
     // 照片编辑模式下优先检测是否点中「批量文字块」（支持自由拖动 + 单击直接改字）
     if (state.mode === 'photo' && YinjiApp.batch && YinjiApp.batch.isHitBatchText(pt.cx, pt.cy)) {
       draggingText = true;
@@ -410,6 +424,12 @@
       return;
     }
 
+    if (YinjiApp.annotateStudio && YinjiApp.annotateStudio.activeStroke) {
+      const pt = clientToCanvasPoint(e.clientX, e.clientY);
+      YinjiApp.annotateStudio.moveStroke(pt.cx / Math.max(1, pt.cw), pt.cy / Math.max(1, pt.ch));
+      return;
+    }
+
     if (!draggingWm && !draggingText) return;
     if (!dragMoved && Math.hypot(e.clientX - dragStartClientX, e.clientY - dragStartClientY) < 9) return;
     dragMoved = true;
@@ -429,6 +449,12 @@
   });
 
   function endPointer(e) {
+    if (YinjiApp.annotateStudio && YinjiApp.annotateStudio.activeStroke) {
+      YinjiApp.annotateStudio.finishStroke();
+      activePointers.delete(e.pointerId);
+      return;
+    }
+
     const isBadgeQuickTap =
       e.type === 'pointerup' &&
       e.pointerId === badgeTapPointerId &&
@@ -512,6 +538,7 @@
       srcVideo.pause();
       if (!wasCamera) media.startCamera();
       if (YinjiApp.collageStudio) YinjiApp.collageStudio.renderLiveTray();
+      if (YinjiApp.annotateStudio) YinjiApp.annotateStudio.syncUI();
       return;
     }
 
@@ -529,6 +556,7 @@
       srcVideo.pause();
       if (!wasCamera) media.startCamera();
       if (YinjiApp.collageStudio) YinjiApp.collageStudio.renderLiveTray();
+      if (YinjiApp.annotateStudio) YinjiApp.annotateStudio.syncUI();
       return;
     }
 
@@ -544,6 +572,7 @@
       media.stopCamera();
       $('camFallback').classList.remove('show');
       if (YinjiApp.collageStudio) YinjiApp.collageStudio.renderLiveTray();
+      if (YinjiApp.annotateStudio) YinjiApp.annotateStudio.syncUI();
       if (!state.photos.length) {
         showToast(nav === 'collage' ? '点「📂 多选照片」或「📸 边拍边拼」现拍现拼' : '点「📂 多选照片」一次选多张批量加字/加水印');
       }
@@ -1422,6 +1451,7 @@
   settingsApi.init();
   if (YinjiApp.batch && YinjiApp.batch.init) YinjiApp.batch.init();
   if (YinjiApp.collageStudio && YinjiApp.collageStudio.init) YinjiApp.collageStudio.init();
+  if (YinjiApp.annotateStudio && YinjiApp.annotateStudio.init) YinjiApp.annotateStudio.init();
   renderPresets();
   renderLocationHistory();
 

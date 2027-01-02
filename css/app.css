@@ -701,5 +701,26 @@ html.native-cam-active #mainCanvas {
   max-width: 88vw; text-align: center;
 }
 .toast.show { display: block; }
+.annotate-bar {
+  display: flex; flex-direction: column; gap: 5px;
+  background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(59, 130, 246, 0.35);
+  border-radius: 10px; padding: 6px 7px;
+}
+.ann-row {
+  display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none;
+}
+.ann-row::-webkit-scrollbar { display: none; }
+.ann-chip {
+  flex-shrink: 0; padding: 4px 7px; border-radius: 7px; font-size: 11px; font-weight: 700;
+  background: rgba(255, 255, 255, 0.1); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.ann-chip.active { background: #2563eb; color: #fff; border-color: #60a5fa; }
+.ann-chip.danger { color: #fca5a5; }
+.ann-lbl { font-size: 10.5px; color: #94a3b8; font-weight: 700; flex-shrink: 0; }
+.ann-dot {
+  width: 18px; height: 18px; border-radius: 99px; flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+.ann-dot.active { border-color: #38bdf8; transform: scale(1.12); }
 .hidden-input { display: none; }
 .offscreen-video { position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }
