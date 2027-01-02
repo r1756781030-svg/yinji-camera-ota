@@ -369,6 +369,9 @@
     const fname = `巡检报告_${firstDp.dateStr.replace(/-/g, '')}_${firstDp.h}${firstDp.m}_${items.length}图.pdf`;
     $('exportFill').style.width = '100%';
     $('exportPct').textContent = '100%';
+    if (YinjiApp.archiveDB) {
+      YinjiApp.archiveDB.addRecord({ kind: 'pdf', fileName: fname, thumbDataUrl: firstPageDataUrl });
+    }
 
     if (YinjiApp.media && YinjiApp.media.openResultModal) {
       YinjiApp.media.openResultModal(
@@ -438,6 +441,9 @@
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
     const nowDp = formatDateParts(new Date());
     const fname = `水印台账_${nowDp.dateStr.replace(/-/g, '')}_${nowDp.h}${nowDp.m}_${items.length}条.csv`;
+    if (YinjiApp.archiveDB) {
+      YinjiApp.archiveDB.addRecord({ kind: 'csv', fileName: fname });
+    }
 
     if (YinjiApp.media && YinjiApp.media.openResultModal) {
       YinjiApp.media.openResultModal(

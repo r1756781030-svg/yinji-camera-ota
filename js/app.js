@@ -130,11 +130,16 @@
     let ch = 1280;
 
     if (state.mode === 'camera') {
-      const rw = (shell && shell.clientWidth) || 390;
-      const rh = (shell && shell.clientHeight) || 640;
-      cw = 720;
-      // 强制偶数高度，严格满足安卓 H.264 YUV420 硬件编码规范
-      ch = Math.max(460, Math.round((cw * (rh / rw)) / 2) * 2);
+      if (state.isRecording && state.recLockedCanvasSize) {
+        cw = state.recLockedCanvasSize.w;
+        ch = state.recLockedCanvasSize.h;
+      } else {
+        const rw = (shell && shell.clientWidth) || 390;
+        const rh = (shell && shell.clientHeight) || 640;
+        cw = 720;
+        // 强制偶数高度，严格满足安卓 H.264 YUV420 硬件编码规范
+        ch = Math.max(460, Math.round((cw * (rh / rw)) / 2) * 2);
+      }
       if (state.camReady && camVideo.videoWidth > 0) src = camVideo;
     } else if (state.mode === 'video') {
       if (state.vidLoaded && srcVideo.videoWidth > 0) {
@@ -1011,6 +1016,11 @@
       b.classList.toggle('active', b.dataset.pos === state.posPreset);
     });
   }
+  YinjiApp.syncWatermarkFormFromState = () => {
+    syncWatermarkFormFromState();
+    updateContextFieldsForTemplate();
+    buildTemplateCards();
+  };
   syncWatermarkFormFromState();
   updateContextFieldsForTemplate();
   buildTemplateCategories();
@@ -1452,6 +1462,7 @@
   if (YinjiApp.batch && YinjiApp.batch.init) YinjiApp.batch.init();
   if (YinjiApp.collageStudio && YinjiApp.collageStudio.init) YinjiApp.collageStudio.init();
   if (YinjiApp.annotateStudio && YinjiApp.annotateStudio.init) YinjiApp.annotateStudio.init();
+  if (YinjiApp.archiveDB && YinjiApp.archiveDB.init) YinjiApp.archiveDB.init();
   renderPresets();
   renderLocationHistory();
 
@@ -1493,6 +1504,10 @@
     // 按视觉层级从最顶层弹窗开始逐层返回
     if ($('updateModal') && $('updateModal').classList.contains('show')) {
       $('updateModal').classList.remove('show');
+      return;
+    }
+    if ($('archiveModal') && $('archiveModal').classList.contains('show')) {
+      $('archiveModal').classList.remove('show');
       return;
     }
     if ($('exportModal') && $('exportModal').classList.contains('show')) {

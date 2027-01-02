@@ -273,6 +273,8 @@
     const mainCanvas = $('mainCanvas');
     if (mainCanvas.width % 2 !== 0) mainCanvas.width = Math.floor(mainCanvas.width / 2) * 2;
     if (mainCanvas.height % 2 !== 0) mainCanvas.height = Math.floor(mainCanvas.height / 2) * 2;
+    // 录像期间锁定画布输出尺寸，防止手机短暂晃动/横竖屏微抖引起编码器尺寸跳变或拉伸
+    state.recLockedCanvasSize = { w: mainCanvas.width, h: mainCanvas.height };
 
     // 通道 1：Android 原生 CameraX + MediaCodec/MediaMuxer 标准 MP4 录像（真 1x/0.6x 视野 + 录中实时热改水印）
     if (YinjiApp.nativeCam && YinjiApp.nativeCam.isActive()) {
@@ -396,6 +398,7 @@
 
   async function stopLiveRecording() {
     state.isRecording = false;
+    state.recLockedCanvasSize = null;
     $('recBadge').classList.remove('show');
     const shutter = $('btnMainShutter');
     if (shutter) shutter.classList.remove('recording');
@@ -408,6 +411,12 @@
       try {
         const res = await YinjiApp.nativeCam.stopVideoRecording();
         const kb = Math.max(1, Math.round(((res && res.bytes) || 0) / 1024));
+        if (YinjiApp.archiveDB) {
+          YinjiApp.archiveDB.addRecord({
+            kind: 'video',
+            fileName: (res && res.displayPath) || '原生实拍视频.mp4'
+          });
+        }
         showToast(`✅ 视频已存相册：${(res && res.displayPath) || 'DCIM/YinjiCamera'}（${kb} KB）`, 3600);
       } catch (err) {
         showToast('保存录像失败：' + ((err && err.message) || err), 3500);
@@ -548,6 +557,9 @@
             state.lastFileName = fname;
             state.lastMediaType = 'image';
           }
+          if (YinjiApp.archiveDB) {
+            YinjiApp.archiveDB.addRecord({ kind: 'photo', fileName: fname, thumbDataUrl: (res && res.thumbDataUrl) || bestDataUrl });
+          }
           if (s.confirmAfterCapture && !liveColActive) {
             state.lastPhotoCanvas = await loadCanvasFromDataUrl(bestDataUrl);
             if (previewBlob) {
@@ -611,6 +623,9 @@
 
         // 实时更新左下角相册缩略图
         const url = URL.createObjectURL(blob);
+        if (YinjiApp.archiveDB) {
+          YinjiApp.archiveDB.addRecord({ kind: 'photo', fileName: fname, blob });
+        }
         const thumb = $('lastThumbImg');
         const ph = $('lastThumbPlaceholder');
         if (thumb) {
@@ -697,17 +712,22 @@
     expCanvas.height = eh;
     const ectx = expCanvas.getContext('2d', { alpha: false });
 
-    // 首帧防黑屏：seek 到 0.01s 并等待 seeked 解码完成后再绘制首帧
+    // 首帧防黑屏：seek 到 0.01s 并等待 seeked 解码完成（加 1.5s 超时防异常编码视频卡死在 0%）
     srcVideo.pause();
     srcVideo.muted = state.vidExportFast;
     srcVideo.playbackRate = state.vidExportFast ? 2.0 : 1.0;
 
     await new Promise((resolve) => {
-      const onSeek = () => {
-        srcVideo.removeEventListener('seeked', onSeek);
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(seekTimer);
+        srcVideo.removeEventListener('seeked', done);
         resolve();
       };
-      srcVideo.addEventListener('seeked', onSeek);
+      const seekTimer = setTimeout(done, 1500);
+      srcVideo.addEventListener('seeked', done);
       srcVideo.currentTime = 0.01;
     });
 
@@ -715,6 +735,7 @@
     drawWatermarkOnContext(ectx, ew, eh, new Date(state.baseEpochMs));
 
     const dur = srcVideo.duration || 1;
+    const exportStartMs = Date.now();
 
     // 优先使用 WebCodecs + Mp4Muxer 烧录标准可播 MP4（精准时长 + 手机相册 100% 兼容）
     if (YinjiApp.mp4Recorder && YinjiApp.mp4Recorder.isSupported()) {
@@ -759,6 +780,11 @@
           const pct = Math.min(99, Math.round((curT / dur) * 100));
           $('exportFill').style.width = `${pct}%`;
           $('exportPct').textContent = `${pct}%`;
+          if (curT > 0.6 && pct > 3) {
+            const elapsedSec = (Date.now() - exportStartMs) / 1000;
+            const eta = Math.max(1, Math.round((elapsedSec / curT) * Math.max(0, dur - curT)));
+            $('exportStatus').textContent = `标准 MP4 烧录中 (${ew}×${eh}) · 预计还剩 ${eta}s`;
+          }
           rafId = requestAnimationFrame(pumpMp4);
         }
 
@@ -771,10 +797,14 @@
         srcVideo.playbackRate = 1.0;
         srcVideo.muted = false;
         const p = formatDateParts(new Date(state.baseEpochMs));
+        const outVidName = `水印视频_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.mp4`;
+        if (YinjiApp.archiveDB) {
+          YinjiApp.archiveDB.addRecord({ kind: 'video', fileName: outVidName });
+        }
         openResultModal(
           'video',
           blob,
-          `水印视频_${p.dateStr.replace(/-/g, '')}_${p.h}${p.m}${p.s}.mp4`,
+          outVidName,
           '标准高清 MP4 视频烧录完成'
         );
         return;

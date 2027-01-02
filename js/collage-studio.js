@@ -402,6 +402,9 @@
       (blob) => {
         if (!blob) return;
         const fname = `汇报拼图_${dpHeader.dateStr.replace(/-/g, '')}_${dpHeader.h}${dpHeader.m}.jpg`;
+        if (YinjiApp.archiveDB) {
+          YinjiApp.archiveDB.addRecord({ kind: 'collage', fileName: fname, blob });
+        }
         if (YinjiApp.media && YinjiApp.media.openResultModal) {
           YinjiApp.media.openResultModal('image', blob, fname, `高清汇报拼图已生成（共 ${items.length} 张）`);
         }

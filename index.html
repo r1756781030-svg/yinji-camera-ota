@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon-512.png" />
   <title>锐印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010203" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010204" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -389,8 +389,16 @@
         </div>
       </div>
 
-      <!-- 分组 3：定位设置、保存路径、系统权限管理（图3中部） -->
+      <!-- 分组 3：本地档案库、定位设置、保存路径、系统权限管理 -->
       <div class="set-group">
+        <button class="set-row" id="btnOpenArchiveFromSettings">
+          <div class="set-row-left">
+            <div class="set-row-title">🗂️ 个人本地空间与最近删除</div>
+            <div class="set-row-sub">查看最近 40 条拍摄档案，一键复用历史地点与模板</div>
+          </div>
+          <div class="set-row-right"><span class="set-chevron">&gt;</span></div>
+        </button>
+
         <button class="set-row" id="rowLocSetting">
           <div class="set-row-left"><div class="set-row-title">定位设置</div></div>
           <div class="set-row-right"><span id="lblSetLocMode">系统定位</span><span class="set-chevron">&gt;</span></div>
@@ -943,6 +951,24 @@
     </div>
   </div>
 
+  <!-- 弹窗：个人本地拍摄档案库 & 最近删除回收站 -->
+  <div class="modal-mask" id="archiveModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <span>🗂️ 个人本地空间与档案库</span>
+        <button class="pill-btn" id="btnCloseArchive">完成</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div class="sub-tabs" style="grid-template-columns:1fr 1fr;flex:1;">
+          <button class="sub-tab active" id="tabArchiveActive">📸 个人空间 (0)</button>
+          <button class="sub-tab" id="tabArchiveTrash">🗑️ 最近删除 (0)</button>
+        </div>
+        <button class="mini-btn" id="btnEmptyArchiveTrash" style="display:none;background:rgba(239,68,68,0.22);color:#fca5a5;">清空回收站</button>
+      </div>
+      <div id="archiveList" class="archive-list"></div>
+    </div>
+  </div>
+
   <!-- 弹窗：热更新 -->
   <div class="modal-mask" id="updateModal">
     <div class="modal-sheet">
@@ -969,21 +995,22 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010203"></script>
-  <script src="./js/state.js?v=2027010203"></script>
-  <script src="./js/time-engine.js?v=2027010203"></script>
-  <script src="./js/settings.js?v=2027010203"></script>
-  <script src="./js/watermark-pack.js?v=2027010203"></script>
-  <script src="./js/watermark.js?v=2027010203"></script>
-  <script src="./js/batch-studio.js?v=2027010203"></script>
-  <script src="./js/annotate-studio.js?v=2027010203"></script>
-  <script src="./js/collage-studio.js?v=2027010203"></script>
-  <script src="./js/report-exporter.js?v=2027010203"></script>
-  <script src="./js/native-bridge.js?v=2027010203"></script>
-  <script src="./js/mp4-muxer.js?v=2027010203"></script>
-  <script src="./js/mp4-recorder.js?v=2027010203"></script>
-  <script src="./js/media.js?v=2027010203"></script>
-  <script src="./js/updater.js?v=2027010203"></script>
-  <script src="./js/app.js?v=2027010203"></script>
+  <script src="./js/config.js?v=2027010204"></script>
+  <script src="./js/state.js?v=2027010204"></script>
+  <script src="./js/time-engine.js?v=2027010204"></script>
+  <script src="./js/settings.js?v=2027010204"></script>
+  <script src="./js/watermark-pack.js?v=2027010204"></script>
+  <script src="./js/watermark.js?v=2027010204"></script>
+  <script src="./js/batch-studio.js?v=2027010204"></script>
+  <script src="./js/annotate-studio.js?v=2027010204"></script>
+  <script src="./js/collage-studio.js?v=2027010204"></script>
+  <script src="./js/report-exporter.js?v=2027010204"></script>
+  <script src="./js/archive-db.js?v=2027010204"></script>
+  <script src="./js/native-bridge.js?v=2027010204"></script>
+  <script src="./js/mp4-muxer.js?v=2027010204"></script>
+  <script src="./js/mp4-recorder.js?v=2027010204"></script>
+  <script src="./js/media.js?v=2027010204"></script>
+  <script src="./js/updater.js?v=2027010204"></script>
+  <script src="./js/app.js?v=2027010204"></script>
 </body>
 </html>
