@@ -5,8 +5,8 @@
 
   // 当前前端版本元数据（每次热更新发布时由 scripts/bump-version.js 与 version.json 同步更新）
   YinjiApp.config = {
-    APP_VERSION: '2.9.0',
-    APP_BUILD: 2027010201,
+    APP_VERSION: '2.9.2',
+    APP_BUILD: 2027010202,
     RELEASE_DATE: '2027-01-02',
     // 默认云端热更新托管域名（已自动绑定您的 GitHub Pages 热更新分发站）
     DEFAULT_HOT_UPDATE_URL: 'https://r1756781030-svg.github.io/yinji-camera-ota',
@@ -24,6 +24,7 @@
     WEEKDAYS: ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'],
     TEMPLATE_CATEGORIES: [
       { id: 'all', name: '全部(35)' },
+      { id: 'fav', name: '⭐ 收藏' },
       { id: 'general', name: '通用' },
       { id: 'work', name: '考勤打卡' },
       { id: 'engineering', name: '工程物业' },
@@ -31,6 +32,44 @@
       { id: 'time', name: '时刻日期' },
       { id: 'baby', name: '宝宝成长' }
     ],
+    // 每套模板最核心的动态编辑字段映射（打开编辑页自动置顶突出，减少翻找）
+    TEMPLATE_CORE_FIELDS: {
+      classic: ['location', 'weather', 'note'],
+      attendance: ['location', 'person'],
+      attendance_map: ['location', 'person'],
+      engineering: ['title', 'rowsText', 'coord', 'weather'],
+      eng_banner: ['title', 'location'],
+      work_record: ['rowsText', 'title'],
+      custom_bar: ['title', 'coord', 'weather', 'location'],
+      duty: ['person', 'location'],
+      stopwatch: ['note', 'title', 'location'],
+      highlight: ['location', 'weather', 'note'],
+      property: ['weather', 'location'],
+      plate: ['plateNo', 'location'],
+      people_count: ['countVal', 'location'],
+      sanitation: ['weather', 'location'],
+      rebar_count: ['rebarCount', 'rowsText'],
+      big_time: ['location'],
+      street_coord: ['coord'],
+      pure_time: ['note'],
+      brand_gold: ['contactPhone', 'location'],
+      small_time: ['location'],
+      custom_title: ['note', 'title', 'location'],
+      strive: ['person', 'note', 'location'],
+      grid_mgmt: ['title', 'rowsText', 'person'],
+      power_grid: ['title', 'rowsText'],
+      digital_clock: ['note', 'title', 'location'],
+      pure_date: ['note'],
+      date_loc: ['location'],
+      daily_mood: ['note'],
+      calendar: ['note'],
+      baby_age: ['babyName'],
+      baby_days: ['babyDays'],
+      baby_growth: ['babyName', 'babyZodiac', 'weather', 'note'],
+      baby_diary: ['babyName', 'babyZodiac', 'weather'],
+      survey: ['coord', 'location', 'title'],
+      logistics: ['title', 'rowsText', 'location']
+    },
     TEMPLATES: [
       { id: 'classic', name: '时间地点天气', cat: 'general', tag: '1:1原版', featured: false, desc: '纤细DIN大时间 + 走秒框 + 琥珀竖线' },
       { id: 'attendance', name: '考勤打卡', cat: 'work', tag: '不可修改', featured: false, desc: '黄底打卡胶囊 + 蓝字大时间 + 防篡改条' },

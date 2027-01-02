@@ -73,6 +73,7 @@
   const WM_LOGO_KEY = 'ruiyin_wm_logo_v1';
   const BATCH_STATE_KEY = 'ruiyin_batch_state_v1';
   const LOC_HISTORY_KEY = 'ruiyin_loc_history_v1';
+  const FAV_TPLS_KEY = 'ruiyin_fav_tpls_v1';
 
   const PERSIST_WM_FIELDS = [
     'template', 'timeSep', 'secStyle',
@@ -200,6 +201,22 @@
       const next = this.getLocHistory().filter((x) => x !== addr);
       try { localStorage.setItem(LOC_HISTORY_KEY, JSON.stringify(next)); } catch {}
       return next;
+    },
+    getFavTemplates() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(FAV_TPLS_KEY) || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    },
+    toggleFavTemplate(tplId) {
+      if (!tplId) return { fav: false, list: [] };
+      const cur = this.getFavTemplates();
+      const exists = cur.includes(tplId);
+      const next = exists ? cur.filter((x) => x !== tplId) : [tplId, ...cur];
+      try { localStorage.setItem(FAV_TPLS_KEY, JSON.stringify(next)); } catch {}
+      return { fav: !exists, list: next };
     }
   };
 })(window);

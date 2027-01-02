@@ -604,11 +604,20 @@
     }
     c.restore();
 
-    if (state.note.trim()) {
+    // 仅当当前模板未内置渲染 note 字段时，才在左上角叠加醒目红框备注，避免同一句话重复显示两遍
+    const BUILTIN_NOTE_TPLS = ['highlight', 'stopwatch', 'custom_title', 'strive', 'digital_clock', 'baby_growth'];
+    if (state.note.trim() && !BUILTIN_NOTE_TPLS.includes(state.template)) {
       c.save();
       const nf = Math.round(22 * u);
       c.font = `700 ${nf}px ${FONT_SANS}`;
-      const tw = c.measureText(state.note.trim()).width;
+      const rawNote = state.note.trim();
+      const maxNoteW = W - padX * 2 - 28 * u;
+      let noteShow = rawNote;
+      while (noteShow.length > 1 && c.measureText(noteShow).width > maxNoteW) {
+        noteShow = noteShow.slice(0, -1);
+      }
+      if (noteShow !== rawNote) noteShow += '…';
+      const tw = c.measureText(noteShow).width;
       const nx = padX;
       const ny = padY;
       c.fillStyle = 'rgba(239, 68, 68, 0.88)';
@@ -616,7 +625,7 @@
       c.fill();
       c.fillStyle = '#ffffff';
       c.textBaseline = 'middle';
-      c.fillText(state.note.trim(), nx + 12 * u, ny + (nf + 16 * u) / 2);
+      c.fillText(noteShow, nx + 12 * u, ny + (nf + 16 * u) / 2);
       c.restore();
     }
 

@@ -305,12 +305,20 @@
   function measurePackTemplate(tplId, c, u, p) {
     switch (tplId) {
       case 'attendance': return { w: 286 * u, h: 122 * u };
-      case 'engineering': return { w: 356 * u, h: 146 * u };
+      case 'engineering': {
+        const rows = parseRows().slice(0, 4);
+        const extra = Math.max(0, rows.length - 1) * 26;
+        return { w: 364 * u, h: (146 + extra) * u };
+      }
       case 'custom_bar': return { w: 332 * u, h: 132 * u };
       case 'duty': return { w: 356 * u, h: 152 * u };
       case 'stopwatch': return { w: 332 * u, h: 142 * u };
       case 'attendance_map': return { w: 392 * u, h: 118 * u };
-      case 'work_record': return { w: 356 * u, h: 150 * u };
+      case 'work_record': {
+        const rows = parseRows().slice(0, 4);
+        const extra = Math.max(0, rows.length - 2) * 28;
+        return { w: 364 * u, h: (150 + extra) * u };
+      }
       case 'highlight': return { w: 386 * u, h: 136 * u };
       case 'eng_banner': return { w: 460 * u, h: 98 * u };
       case 'property': return { w: 348 * u, h: 152 * u };
@@ -424,15 +432,19 @@
         c.fillText('工程记录', w / 2, 20 * u);
         c.textAlign = 'left';
 
-        const r0 = rows[0] ? `${rows[0].k}：${rows[0].v}` : `施工内容：${state.title}`;
+        const engRows = rows.length ? rows.slice(0, 4).map((r) => `${r.k}：${r.v}`) : [`施工内容：${state.title}`];
         c.fillStyle = '#111827';
         c.font = `700 ${Math.round(16 * u)}px ${FONT_SANS}`;
         c.textBaseline = 'top';
-        c.fillText(clipText(c, r0, w - 24 * u), 12 * u, 52 * u);
-        c.fillText(`拍摄时间：${dotDate} ${hm}`, 12 * u, 80 * u);
+        let ey = 52 * u;
+        engRows.forEach((line) => {
+          c.fillText(clipText(c, line, w - 24 * u), 12 * u, ey);
+          ey += 26 * u;
+        });
+        c.fillText(`拍摄时间：${dotDate} ${hm}`, 12 * u, ey + 2 * u);
         c.fillStyle = '#334155';
         c.font = `600 ${Math.round(14.5 * u)}px ${FONT_SANS}`;
-        c.fillText(clipText(c, `经纬度：${coordParts.lat} ${coordParts.lng} · ${state.weather}`, w - 24 * u), 12 * u, 110 * u);
+        c.fillText(clipText(c, `经纬度：${coordParts.lat} ${coordParts.lng} · ${state.weather}`, w - 24 * u), 12 * u, ey + 30 * u);
         return true;
       }
 
@@ -621,14 +633,18 @@
         c.fillText('工作记录', w / 2, 20 * u);
         c.textAlign = 'left';
 
-        const r0 = rows[0] ? `${rows[0].k}：${rows[0].v}` : '工作区域：现场作业区';
-        const r1 = rows[1] ? `${rows[1].k}：${rows[1].v}` : `工作内容：${state.title}`;
+        const wrRows = rows.length
+          ? rows.slice(0, 4).map((r) => `${r.k}：${r.v}`)
+          : ['工作区域：现场作业区', `工作内容：${state.title}`];
         c.fillStyle = '#1f2937';
         c.font = `600 ${Math.round(16 * u)}px ${FONT_SANS}`;
         c.textBaseline = 'top';
-        c.fillText(clipText(c, r0, w - 24 * u), 14 * u, 52 * u);
-        c.fillText(clipText(c, r1, w - 24 * u), 14 * u, 82 * u);
-        c.fillText(`拍摄时间：${dotDate} ${hm}`, 14 * u, 112 * u);
+        let wy = 52 * u;
+        wrRows.forEach((line) => {
+          c.fillText(clipText(c, line, w - 24 * u), 14 * u, wy);
+          wy += 28 * u;
+        });
+        c.fillText(`拍摄时间：${dotDate} ${hm}`, 14 * u, wy + 2 * u);
         return true;
       }
 
@@ -994,7 +1010,7 @@
         c.fillStyle = '#1c1917';
         c.font = `800 ${Math.round(18.5 * u)}px ${FONT_SANS}`;
         c.textBaseline = 'middle';
-        c.fillText(`联系方式：${state.contactPhone || '186****8888'}`, 14 * u, 56 * u);
+        c.fillText(clipText(c, `联系方式：${state.contactPhone || '186****8888'}`, w - 28 * u), 14 * u, 56 * u);
 
         setShadow(c, u);
         c.fillStyle = '#ffffff';
@@ -1125,7 +1141,7 @@
         c.fillStyle = '#1e293b';
         c.font = `600 ${Math.round(15 * u)}px ${FONT_SANS}`;
         c.fillText(clipText(c, `工作纪实：${rows[0] ? rows[0].v : loc}`, w - 28 * u), 14 * u, 98 * u);
-        c.fillText(`网格员：${state.person || '值班网格员'}`, 14 * u, 124 * u);
+        c.fillText(clipText(c, `网格员：${state.person || '值班网格员'}`, w - 28 * u), 14 * u, 124 * u);
         return true;
       }
 
@@ -1317,7 +1333,7 @@
         c.fillStyle = '#ffffff';
         c.font = `800 ${Math.round(29 * u)}px ${FONT_SANS}`;
         c.textBaseline = 'top';
-        c.fillText(`宝贝 · 出生第${state.babyDays || '100'}天`, 24 * u, 30 * u);
+        c.fillText(clipText(c, `宝贝 · 出生第${state.babyDays || '100'}天`, w - 32 * u), 24 * u, 30 * u);
 
         c.font = `700 ${Math.round(22 * u)}px ${FONT_DIN}`;
         c.fillText(dotDate, 24 * u, 74 * u);

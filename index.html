@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon-512.png" />
   <title>锐印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010201" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010202" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -494,69 +494,73 @@
       </div>
 
       <div class="pane" id="paneContent">
-        <div class="field">
+        <div id="tplFieldBanner" class="tpl-field-banner">
+          <span id="lblTplFieldHint">当前模板核心字段已自动置顶</span>
+          <button type="button" class="mini-btn" id="btnToggleMoreFields" style="background:rgba(255,255,255,0.12);color:#e2e8f0;">展开全部字段</button>
+        </div>
+        <div class="field" data-fkey="location">
           <label>地点显示名称 <span style="display:inline-flex;gap:5px;"><button class="mini-btn" id="btnPinLocation" style="background:rgba(246,193,66,0.22);color:#fde047;">📌 存常用</button><button class="mini-btn" id="btnGetGPS" style="background:var(--primary);">📍 实时定位+天气</button></span></label>
           <input class="inp" id="inpLocation" value="北京市朝阳区 · 建国门外大街" />
           <div id="locHistoryBar" class="loc-hist-bar" style="display:none;"></div>
           <div id="locStatusHint" style="display:none;font-size:11px;margin-top:2px;"></div>
         </div>
-        <div class="field-row">
-          <div class="field">
+        <div class="field-row" data-frow="weather,person">
+          <div class="field" data-fkey="weather">
             <label>天气温度</label>
             <input class="inp" id="inpWeather" value="晴 18°C" />
           </div>
-          <div class="field">
+          <div class="field" data-fkey="person">
             <label>打卡人 / 拍摄人</label>
             <input class="inp" id="inpPerson" value="值班记录" />
           </div>
         </div>
-        <div class="field-row">
-          <div class="field">
+        <div class="field-row" data-frow="title,coord">
+          <div class="field" data-fkey="title">
             <label>标题 / 工程项目名</label>
             <input class="inp" id="inpTitle" value="现场作业巡检记录" />
           </div>
-          <div class="field">
+          <div class="field" data-fkey="coord">
             <label>经纬度 / 海拔</label>
             <input class="inp" id="inpCoord" value="39.9087°N, 116.4551°E · 42m" />
           </div>
         </div>
-        <div class="field">
-          <label>自定义记录明细（每行一组「标签:内容」）</label>
+        <div class="field" data-fkey="rowsText">
+          <label>自定义记录明细（每行一组「标签:内容」，支持最多4行）</label>
           <textarea class="inp" id="inpRows" rows="4">作业区域:分拨操作区 A 线
 班次状态:正常运转 / 已核验
 责任部门:现场运营组
 备注说明:现场实拍留档</textarea>
         </div>
-        <div class="field">
+        <div class="field" data-fkey="note">
           <label>画面附加文字标注 / 高亮备注（留空不显示）</label>
           <input class="inp" id="inpNote" placeholder="例如：已整改完成 / 核对无误" />
         </div>
-        <div class="field-row">
-          <div class="field">
+        <div class="field-row" data-frow="plateNo,countVal">
+          <div class="field" data-fkey="plateNo">
             <label>车牌号（车牌水印）</label>
             <input class="inp" id="inpPlateNo" value="京A·88888" />
           </div>
-          <div class="field">
+          <div class="field" data-fkey="countVal">
             <label>识别人数（人数水印）</label>
             <input class="inp" id="inpCountVal" value="15" />
           </div>
         </div>
-        <div class="field-row">
-          <div class="field">
+        <div class="field-row" data-frow="rebarCount,contactPhone">
+          <div class="field" data-fkey="rebarCount">
             <label>钢筋支数（数钢筋）</label>
             <input class="inp" id="inpRebarCount" value="100" />
           </div>
-          <div class="field">
+          <div class="field" data-fkey="contactPhone">
             <label>联系方式（品牌水印）</label>
             <input class="inp" id="inpContactPhone" value="186****8888" />
           </div>
         </div>
-        <div class="field-row">
-          <div class="field">
+        <div class="field-row" data-frow="babyName,babyDays,babyZodiac">
+          <div class="field" data-fkey="babyName">
             <label>宝宝月龄/昵称</label>
             <input class="inp" id="inpBabyName" value="宝贝 · 3个月" />
           </div>
-          <div class="field">
+          <div class="field" data-fkey="babyDays,babyZodiac">
             <label>出生天数 / 星座</label>
             <div style="display:flex;gap:6px;">
               <input class="inp" id="inpBabyDays" value="100" style="width:42%;" placeholder="天数" />
@@ -568,7 +572,7 @@
 
       <div class="pane" id="paneStyle">
         <div class="field">
-          <label>快捷九宫格定位（也可直接按住水印本体拖动）</label>
+          <label>快捷九宫格定位（也可直接按住水印本体拖动） <button class="mini-btn" id="btnResetWmLayout" style="background:rgba(255,255,255,0.12);color:#e2e8f0;">↺ 恢复默认</button></label>
           <div class="pos-grid" id="posGrid">
             <button class="pos-btn" data-pos="tl">左上</button>
             <button class="pos-btn" data-pos="tc">中上</button>
@@ -938,20 +942,20 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010201"></script>
-  <script src="./js/state.js?v=2027010201"></script>
-  <script src="./js/time-engine.js?v=2027010201"></script>
-  <script src="./js/settings.js?v=2027010201"></script>
-  <script src="./js/watermark-pack.js?v=2027010201"></script>
-  <script src="./js/watermark.js?v=2027010201"></script>
-  <script src="./js/batch-studio.js?v=2027010201"></script>
-  <script src="./js/collage-studio.js?v=2027010201"></script>
-  <script src="./js/report-exporter.js?v=2027010201"></script>
-  <script src="./js/native-bridge.js?v=2027010201"></script>
-  <script src="./js/mp4-muxer.js?v=2027010201"></script>
-  <script src="./js/mp4-recorder.js?v=2027010201"></script>
-  <script src="./js/media.js?v=2027010201"></script>
-  <script src="./js/updater.js?v=2027010201"></script>
-  <script src="./js/app.js?v=2027010201"></script>
+  <script src="./js/config.js?v=2027010202"></script>
+  <script src="./js/state.js?v=2027010202"></script>
+  <script src="./js/time-engine.js?v=2027010202"></script>
+  <script src="./js/settings.js?v=2027010202"></script>
+  <script src="./js/watermark-pack.js?v=2027010202"></script>
+  <script src="./js/watermark.js?v=2027010202"></script>
+  <script src="./js/batch-studio.js?v=2027010202"></script>
+  <script src="./js/collage-studio.js?v=2027010202"></script>
+  <script src="./js/report-exporter.js?v=2027010202"></script>
+  <script src="./js/native-bridge.js?v=2027010202"></script>
+  <script src="./js/mp4-muxer.js?v=2027010202"></script>
+  <script src="./js/mp4-recorder.js?v=2027010202"></script>
+  <script src="./js/media.js?v=2027010202"></script>
+  <script src="./js/updater.js?v=2027010202"></script>
+  <script src="./js/app.js?v=2027010202"></script>
 </body>
 </html>

@@ -576,6 +576,7 @@
       document.querySelectorAll('.sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.pane === targetPane));
       document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === targetPane));
     }
+    updateContextFieldsForTemplate();
     refreshTemplatePreviews();
   }
   YinjiApp.openWmDrawer = openWmDrawer;
@@ -801,9 +802,57 @@
     };
   }
 
-  // ---------- 35 套模板可视化预览图卡片 + 搜索与分类筛选 ----------
+  // ---------- 35 套模板可视化预览图卡片 + 星标收藏 + 搜索分类 + 智能上下文表单 ----------
   let activeTplCat = 'all';
   let tplSearchQuery = '';
+  let showAllContentFields = false;
+
+  function updateContextFieldsForTemplate() {
+    const pane = $('paneContent');
+    if (!pane) return;
+    const tpl = TEMPLATES.find((t) => t.id === state.template);
+    const coreMap = YinjiApp.config.TEMPLATE_CORE_FIELDS || {};
+    const coreKeys = coreMap[state.template] || ['location', 'weather', 'note'];
+
+    const hintEl = $('lblTplFieldHint');
+    if (hintEl) {
+      hintEl.textContent = `当前《${tpl ? tpl.name : state.template}》· 核心字段已自动置顶`;
+    }
+    const toggleBtn = $('btnToggleMoreFields');
+    if (toggleBtn) {
+      toggleBtn.textContent = showAllContentFields ? '仅看当前模板字段' : '展开全部字段';
+    }
+
+    // 扫描顶层字段块（.field 或 .field-row）按是否属于当前模板动态排序与显隐
+    const blocks = Array.from(pane.children).filter((el) => el.id !== 'tplFieldBanner');
+    const coreBlocks = [];
+    const otherBlocks = [];
+
+    blocks.forEach((el) => {
+      const fkey = el.dataset.fkey || el.dataset.frow || '';
+      const keys = fkey.split(',').map((s) => s.trim()).filter(Boolean);
+      const isCore = keys.some((k) => coreKeys.includes(k));
+      if (isCore) {
+        el.style.display = '';
+        el.classList.add('field-core-focus');
+        coreBlocks.push(el);
+      } else {
+        el.classList.remove('field-core-focus');
+        el.style.display = showAllContentFields ? '' : 'none';
+        otherBlocks.push(el);
+      }
+    });
+
+    // 把核心字段排到 banner 紧下方，非核心字段排在后面
+    [...coreBlocks, ...otherBlocks].forEach((el) => pane.appendChild(el));
+  }
+
+  if ($('btnToggleMoreFields')) {
+    $('btnToggleMoreFields').onclick = () => {
+      showAllContentFields = !showAllContentFields;
+      updateContextFieldsForTemplate();
+    };
+  }
 
   function refreshTemplatePreviews() {
     if (!YinjiApp.watermark || !YinjiApp.watermark.renderTemplatePreviewCanvas) return;
@@ -815,11 +864,12 @@
   function buildTemplateCategories() {
     const bar = $('tplCatBar');
     if (!bar || !YinjiApp.config.TEMPLATE_CATEGORIES) return;
+    const favCount = (YinjiApp.storage && YinjiApp.storage.getFavTemplates) ? YinjiApp.storage.getFavTemplates().length : 0;
     bar.innerHTML = '';
     YinjiApp.config.TEMPLATE_CATEGORIES.forEach((cat) => {
       const chip = document.createElement('button');
       chip.className = 'tpl-cat-chip' + (activeTplCat === cat.id ? ' active' : '');
-      chip.textContent = cat.name;
+      chip.textContent = cat.id === 'fav' ? `⭐ 收藏(${favCount})` : cat.name;
       chip.onclick = () => {
         activeTplCat = cat.id;
         buildTemplateCategories();
@@ -832,24 +882,30 @@
   function buildTemplateCards() {
     const grid = $('tplGrid');
     grid.innerHTML = '';
+    const favs = (YinjiApp.storage && YinjiApp.storage.getFavTemplates) ? YinjiApp.storage.getFavTemplates() : [];
     const q = (tplSearchQuery || '').trim().toLowerCase();
     const list = TEMPLATES.filter((t) => {
-      if (activeTplCat !== 'all' && t.cat !== activeTplCat) return false;
+      if (activeTplCat === 'fav' && !favs.includes(t.id)) return false;
+      if (activeTplCat !== 'all' && activeTplCat !== 'fav' && t.cat !== activeTplCat) return false;
       if (q && !`${t.name} ${t.tag || ''} ${t.desc || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
     if (!list.length) {
-      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:24px 0;font-size:13px;">未找到匹配的水印模板，换个关键词试试</div>';
+      grid.innerHTML = activeTplCat === 'fav'
+        ? '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:24px 0;font-size:13px;">暂无收藏模板，点模板右上角 ☆ 即可加入常用收藏</div>'
+        : '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:24px 0;font-size:13px;">未找到匹配的水印模板，换个关键词试试</div>';
       return;
     }
 
     list.forEach((t) => {
+      const isFav = favs.includes(t.id);
       const btn = document.createElement('button');
       btn.className = 'tpl-item' + (state.template === t.id ? ' active' : '');
       btn.innerHTML = `
         <div class="tpl-preview-box">
           <canvas class="tpl-preview-canvas" data-tpl="${t.id}"></canvas>
+          <span class="tpl-fav-btn${isFav ? ' is-fav' : ''}" data-fav-tpl="${t.id}" title="${isFav ? '取消收藏' : '收藏常用模板'}">${isFav ? '★' : '☆'}</span>
           ${t.featured ? '<span class="tpl-featured-tag">精选模板</span>' : ''}
           <div class="tpl-edit-overlay">
             <span class="tpl-edit-pill" data-edit-tpl="${t.id}">✎ 编辑</span>
@@ -859,6 +915,15 @@
           <span class="tpl-name">${t.name}</span>
         </div>`;
       btn.onclick = (ev) => {
+        const favClick = ev.target && ev.target.closest && ev.target.closest('[data-fav-tpl]');
+        if (favClick) {
+          ev.stopPropagation();
+          const res = YinjiApp.storage.toggleFavTemplate(t.id);
+          buildTemplateCategories();
+          buildTemplateCards();
+          showToast(res.fav ? `⭐ 已收藏「${t.name}」` : `已取消收藏「${t.name}」`, 1400);
+          return;
+        }
         const isEditClick = ev.target && ev.target.closest && ev.target.closest('[data-edit-tpl]');
         if (isEditClick || state.template === t.id) {
           openWmDrawer('paneContent');
@@ -866,6 +931,7 @@
         }
         state.template = t.id;
         YinjiApp.storage.saveWatermarkState();
+        updateContextFieldsForTemplate();
         document.querySelectorAll('.tpl-item').forEach((el) => el.classList.remove('active'));
         btn.classList.add('active');
         showToast(`已切换：${t.name}（再点进入编辑）`, 1600);
@@ -917,6 +983,7 @@
     });
   }
   syncWatermarkFormFromState();
+  updateContextFieldsForTemplate();
   buildTemplateCategories();
   buildTemplateCards();
 
@@ -965,6 +1032,19 @@
       rememberWm();
     };
   });
+
+  if ($('btnResetWmLayout')) {
+    $('btnResetWmLayout').onclick = () => {
+      state.posPreset = 'bl';
+      state.posX = POS_MAP.bl[0];
+      state.posY = POS_MAP.bl[1];
+      state.scale = 1.0;
+      state.alpha = 1.0;
+      syncWatermarkFormFromState();
+      rememberWm();
+      showToast('↺ 已恢复默认左下角位置、100% 大小与透明度', 1800);
+    };
+  }
 
   // 镜头与媒体导入
   $('btnRetryCam').onclick = media.startCamera;
