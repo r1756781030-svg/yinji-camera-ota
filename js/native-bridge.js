@@ -426,6 +426,57 @@
     }
   }
 
+  /**
+   * 2.5) 保存或分享离线文档（PDF 巡检报告 / Excel CSV 台账）
+   * 优先调用原生 Download/RuiYinCamera 直存（v3.0+ APK），旧壳自动无缝回退系统分享面板（发微信/WPS/存本地）
+   */
+  async function saveDocumentFile(blob, fileName, options = {}) {
+    const { preferShare = false } = options;
+    if (isNative()) {
+      try {
+        setSaveStatus(preferShare ? '正在准备文档分享 0%...' : '正在保存文档到手机 0%...', '#93c5fd');
+        const uploadId = await uploadBlobInChunks(blob, fileName, 'document', (pct) => {
+          setSaveStatus(`${preferShare ? '正在准备分享' : '正在保存文档'} ${pct}%...`, '#93c5fd');
+        });
+        if (!preferShare) {
+          try {
+            const res = await callNative('YinjiGallery', 'saveDocument', { uploadId });
+            const kb = Math.max(1, Math.round(((res && res.bytes) || blob.size || 0) / 1024));
+            const pathText = (res && res.displayPath) || `Download/RuiYinCamera/${fileName}`;
+            setSaveStatus(`✅ 已保存文档：${pathText}（${kb} KB）`, '#86efac');
+            showToast(`✅ 文档已保存到：${pathText}`, 3400);
+            return { ok: true, mode: 'native-doc', res };
+          } catch (docErr) {
+            const msg = String((docErr && docErr.message) || docErr || '');
+            // 若旧版壳子尚未内置 saveDocument，无缝改走系统分享菜单（可直接保存或发送微信/WPS）
+            if (!/not implemented|unimplemented|method.*not found|does not exist/i.test(msg)) {
+              throw docErr;
+            }
+          }
+        }
+        await callNative('YinjiGallery', 'shareUpload', { uploadId });
+        setSaveStatus('✅ 已调起系统分享/保存面板（可发微信、钉钉或用 WPS 打开）', '#86efac');
+        return { ok: true, mode: 'native-doc-share' };
+      } catch (err) {
+        const msg = (err && err.message) || String(err || '文档导出失败');
+        setSaveStatus(`❌ 文档操作失败：${msg}`, '#fca5a5');
+        showToast(`文档操作失败：${msg}`, 3600);
+        return { ok: false, error: msg };
+      }
+    }
+
+    // 浏览器环境：直接下载
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setSaveStatus(`✅ 已触发下载：${fileName}`, '#86efac');
+    showToast(`已下载：${fileName}`, 2400);
+    return { ok: true, mode: 'download' };
+  }
+
   YinjiApp.native = {
     isNative,
     getPlatform,
@@ -434,6 +485,7 @@
     setSaveStatus,
     saveBlobToGallery,
     shareBlobNative,
+    saveDocumentFile,
     getCurrentLocation,
     pickMultiplePhotosNative
   };

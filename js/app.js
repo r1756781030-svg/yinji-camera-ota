@@ -1046,17 +1046,31 @@
   }
   $('btnExportPhotos').onclick = media.exportAllPhotos;
   $('btnMakeCollage').onclick = media.makeCollage;
+  if ($('btnExportPdfReport')) {
+    $('btnExportPdfReport').onclick = () => {
+      const perPage = parseInt(($('selPdfPerPage') && $('selPdfPerPage').value) || '4', 10) || 4;
+      if (YinjiApp.reportExporter) YinjiApp.reportExporter.exportPdfReport(perPage);
+    };
+  }
+  if ($('btnExportExcelCsv')) {
+    $('btnExportExcelCsv').onclick = () => {
+      if (YinjiApp.reportExporter) YinjiApp.reportExporter.exportExcelCsv();
+    };
+  }
 
   // 导出弹窗按钮
   $('btnShareResult').onclick = media.shareOrSaveResult;
   $('btnDownloadResult').onclick = async () => {
-    if (state.lastBlob) {
-      await YinjiApp.native.shareBlobNative(
-        state.lastBlob,
-        state.lastFileName,
-        state.lastMediaType || 'image'
-      );
+    if (!state.lastBlob) return;
+    if (state.lastMediaType === 'document') {
+      await YinjiApp.native.saveDocumentFile(state.lastBlob, state.lastFileName, { preferShare: true });
+      return;
     }
+    await YinjiApp.native.shareBlobNative(
+      state.lastBlob,
+      state.lastFileName,
+      state.lastMediaType || 'image'
+    );
   };
   $('btnCloseExport').onclick = () => {
     state.isExporting = false;

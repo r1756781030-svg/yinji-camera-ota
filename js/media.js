@@ -1118,7 +1118,7 @@
 
   let lastResultObjectUrl = '';
 
-  function openResultModal(type, blob, fileName, title) {
+  function openResultModal(type, blob, fileName, title, extra = {}) {
     if (lastResultObjectUrl) {
       try { URL.revokeObjectURL(lastResultObjectUrl); } catch {}
       lastResultObjectUrl = '';
@@ -1134,14 +1134,20 @@
 
     const btnSave = $('btnShareResult');
     const btnShare = $('btnDownloadResult');
+    const docCard = $('resultDocCard');
     if (YinjiApp.native && YinjiApp.native.setSaveStatus) {
       YinjiApp.native.setSaveStatus('', '');
     }
-    if (btnSave) {
-      btnSave.textContent = YinjiApp.native.isNative() ? '📲 保存到手机相册' : '💾 保存 / 下载';
-    }
-    if (btnShare) {
-      btnShare.textContent = YinjiApp.native.isNative() ? '📤 分享到微信/其他' : '⬇️ 直接下载文件';
+    if (type === 'document') {
+      if (btnSave) btnSave.textContent = YinjiApp.native.isNative() ? '💾 保存到手机下载' : '💾 下载文档';
+      if (btnShare) btnShare.textContent = YinjiApp.native.isNative() ? '📤 发微信 / WPS打开' : '⬇️ 另存为文档';
+    } else {
+      if (btnSave) {
+        btnSave.textContent = YinjiApp.native.isNative() ? '📲 保存到手机相册' : '💾 保存 / 下载';
+      }
+      if (btnShare) {
+        btnShare.textContent = YinjiApp.native.isNative() ? '📤 分享到微信/其他' : '⬇️ 直接下载文件';
+      }
     }
 
     const url = URL.createObjectURL(blob);
@@ -1152,11 +1158,28 @@
     if (qaRow) qaRow.style.display = type === 'image' ? 'flex' : 'none';
     if ($('inpQuickAnnotate')) $('inpQuickAnnotate').value = '';
 
-    if (type === 'video') {
+    if (type === 'document') {
+      rv.style.display = 'none';
+      rv.pause();
+      if (extra && extra.previewDataUrl) {
+        ri.style.display = 'block';
+        ri.src = extra.previewDataUrl;
+      } else {
+        ri.style.display = 'none';
+      }
+      if (docCard) {
+        const kb = Math.max(1, Math.round((blob.size || 0) / 1024));
+        docCard.style.display = 'flex';
+        docCard.innerHTML = `<div style="font-weight:800;font-size:13px;color:#fff;">${extra.docKind || '离线文档'} · ${fileName}</div>` +
+          `<div style="font-size:11.5px;color:#93c5fd;">体积 ${kb} KB${extra.docSummary ? ' · ' + extra.docSummary : ''}</div>`;
+      }
+    } else if (type === 'video') {
+      if (docCard) docCard.style.display = 'none';
       ri.style.display = 'none';
       rv.style.display = 'block';
       rv.src = url;
     } else {
+      if (docCard) docCard.style.display = 'none';
       rv.style.display = 'none';
       rv.pause();
       ri.style.display = 'block';
@@ -1182,6 +1205,10 @@
 
   async function shareOrSaveResult() {
     if (!state.lastBlob) return;
+    if (state.lastMediaType === 'document') {
+      await YinjiApp.native.saveDocumentFile(state.lastBlob, state.lastFileName, { preferShare: false });
+      return;
+    }
     await YinjiApp.native.saveBlobToGallery(
       state.lastBlob,
       state.lastFileName,

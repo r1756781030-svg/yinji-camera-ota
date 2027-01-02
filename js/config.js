@@ -5,9 +5,9 @@
 
   // 当前前端版本元数据（每次热更新发布时由 scripts/bump-version.js 与 version.json 同步更新）
   YinjiApp.config = {
-    APP_VERSION: '2.8.0',
-    APP_BUILD: 2027010129,
-    RELEASE_DATE: '2027-01-01',
+    APP_VERSION: '2.9.0',
+    APP_BUILD: 2027010201,
+    RELEASE_DATE: '2027-01-02',
     // 默认云端热更新托管域名（已自动绑定您的 GitHub Pages 热更新分发站）
     DEFAULT_HOT_UPDATE_URL: 'https://r1756781030-svg.github.io/yinji-camera-ota',
     CHECK_THROTTLE_MS: 30000,
