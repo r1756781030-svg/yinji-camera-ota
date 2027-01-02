@@ -36,20 +36,34 @@
       dateStr: `${y}-${mo}-${da}`,
       hmStr: `${h}${state.timeSep}${m}`,
       hmsStr: `${h}:${m}:${s}`,
+      y: String(y),
+      mo,
+      da,
       h, m, s, wk
     };
   }
+
+  let lastDockText = '';
+  let lastModeText = '';
 
   function syncTimeDock() {
     const d = getActiveDate();
     const p = formatDateParts(d);
     const dockVal = $('timeDockVal');
     const dockMode = $('timeDockMode');
-    if (dockVal) dockVal.textContent = `${p.hmsStr} 改时间`;
+    const nextDock = `${p.hmsStr} 改时间`;
+    if (dockVal && nextDock !== lastDockText) {
+      dockVal.textContent = nextDock;
+      lastDockText = nextDock;
+    }
     if (dockMode) {
-      dockMode.textContent = state.dynamicTime
+      const nextMode = state.dynamicTime
         ? (state.isRecording ? '🔴 录像进行中 · 修改后下一帧实时生效' : '⏱️ 动态走秒 · 录中也可随时修改')
         : '🔒 已锁定固定时间 · 点下方按钮微调';
+      if (nextMode !== lastModeText) {
+        dockMode.textContent = nextMode;
+        lastModeText = nextMode;
+      }
     }
 
     const srcVideo = $('srcVideo');

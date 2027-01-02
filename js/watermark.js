@@ -116,6 +116,33 @@
     }
   }
 
+  function wrapLocLines(c, text, maxW) {
+    const raw = String(text || '').trim();
+    if (!raw) return [''];
+    if (c.measureText(raw).width <= maxW) return [raw];
+    const lines = [];
+    let cur = '';
+    for (const ch of raw) {
+      if (cur && c.measureText(cur + ch).width > maxW) {
+        lines.push(cur);
+        cur = ch;
+        if (lines.length >= 2) break;
+      } else {
+        cur += ch;
+      }
+    }
+    if (lines.length < 2 && cur) {
+      lines.push(cur);
+    } else if (lines.length === 2 && cur) {
+      let second = lines[1];
+      while (second.length > 1 && c.measureText(second + '…').width > maxW) {
+        second = second.slice(0, -1);
+      }
+      lines[1] = second + '…';
+    }
+    return lines;
+  }
+
   function measureTemplate(c, u, p) {
     if (YinjiApp.watermarkPack) {
       const packed = YinjiApp.watermarkPack.measurePackTemplate(state.template, c, u, p);
@@ -132,13 +159,18 @@
       const topW = tm.totalW + secBoxW + barGap + Math.max(line1W, line2W);
       const locF = Math.round(20 * u);
       c.font = `500 ${locF}px ${FONT_SANS}`;
-      const locW = c.measureText(state.location).width;
+      // 自动避让右下角防伪角标，超长地点优雅双行折行不溢出画面
+      const maxLocW = (state.showBadge ? 445 : 615) * u;
+      const locLines = wrapLocLines(c, state.location, maxLocW);
+      const locW = locLines.reduce((mx, ln) => Math.max(mx, c.measureText(ln).width), 0);
+      const extraH = locLines.length > 1 ? 26 * u : 0;
       const padExtra = state.highContrastBg ? 22 * u : 8 * u;
       return {
         w: Math.max(topW, locW) + padExtra,
-        h: (state.highContrastBg ? 108 : 96) * u,
+        h: (state.highContrastBg ? 108 : 96) * u + extraH,
         tm,
-        secBoxW
+        secBoxW,
+        locLines
       };
     }
     if (state.template === 'logistics') {
@@ -245,11 +277,15 @@
       c.strokeText(`${p.wk}  ${state.weather}`, cursorX, 34 * u);
       c.fillText(`${p.wk}  ${state.weather}`, cursorX, 34 * u);
 
-      // 地点主行
+      // 地点主行（超长地址自动双行优雅折行，绝不溢出画面或撞到右下角标）
       c.font = `500 ${locF}px ${FONT_SANS}`;
       c.lineWidth = 0.85 * u;
-      c.strokeText(state.location, 0, 67 * u);
-      c.fillText(state.location, 0, 67 * u);
+      const locLines = b.locLines || [state.location];
+      locLines.forEach((ln, idx) => {
+        const ly = (67 + idx * 26) * u;
+        c.strokeText(ln, 0, ly);
+        c.fillText(ln, 0, ly);
+      });
 
       clearShadow(c);
       c.restore();

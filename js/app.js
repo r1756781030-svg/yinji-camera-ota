@@ -1095,6 +1095,57 @@
     YinjiApp.storage.saveWatermarkState();
   };
 
+  // ---------- 常用地点胶囊快选与管理 ----------
+  function renderLocationHistory() {
+    const bar = $('locHistoryBar');
+    if (!bar || !YinjiApp.storage || !YinjiApp.storage.getLocHistory) return;
+    const list = YinjiApp.storage.getLocHistory();
+    bar.innerHTML = '';
+    if (!list.length) {
+      bar.style.display = 'none';
+      return;
+    }
+    bar.style.display = 'flex';
+    list.forEach((addr) => {
+      const chip = document.createElement('div');
+      chip.className = 'loc-hist-chip';
+      const txt = document.createElement('span');
+      txt.textContent = addr;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'loc-hist-del';
+      del.textContent = '×';
+      del.title = '移除该常用地点';
+      del.onclick = (e) => {
+        e.stopPropagation();
+        YinjiApp.storage.removeLocHistory(addr);
+        renderLocationHistory();
+      };
+      chip.onclick = () => {
+        state.location = addr;
+        if ($('inpLocation')) $('inpLocation').value = addr;
+        YinjiApp.storage.saveWatermarkState();
+        showToast(`📍 已切换地点：${addr}`, 1800);
+      };
+      chip.appendChild(txt);
+      chip.appendChild(del);
+      bar.appendChild(chip);
+    });
+  }
+
+  if ($('btnPinLocation')) {
+    $('btnPinLocation').onclick = () => {
+      const val = ($('inpLocation') ? $('inpLocation').value : state.location || '').trim();
+      if (!val) {
+        showToast('请先输入地点名称');
+        return;
+      }
+      YinjiApp.storage.addLocHistory(val);
+      renderLocationHistory();
+      showToast('📌 已存入常用地点，点击即可秒切', 1800);
+    };
+  }
+
   // ---------- 实时定位与静默刷新 ----------
   let lastLocAt = 0;
   async function triggerRealLocation(silent = false) {
@@ -1126,12 +1177,18 @@
 
       state.location = loc.address;
       $('inpLocation').value = loc.address;
+      if (loc.weather) {
+        state.weather = loc.weather;
+        if ($('inpWeather')) $('inpWeather').value = loc.weather;
+      }
+      YinjiApp.storage.addLocHistory(loc.address);
+      renderLocationHistory();
       YinjiApp.storage.saveWatermarkState();
       if (hint) {
         hint.style.color = '#86efac';
-        hint.textContent = `✅ 已更新（${loc.source || '定位'}）：${loc.address}`;
+        hint.textContent = `✅ 已更新（${loc.source || '定位'}）：${loc.address}${loc.weather ? ' · ' + loc.weather : ''}`;
       }
-      if (!silent) showToast(`📍 ${loc.address}`, 3000);
+      if (!silent) showToast(`📍 ${loc.address}${loc.weather ? ' · ' + loc.weather : ''}`, 3200);
     } catch (err) {
       if (!silent) {
         const msg = (err && err.message) || '定位失败，请检查系统定位开关与权限';
@@ -1142,7 +1199,7 @@
         showToast(`⚠️ ${msg}`, 3600);
       }
     } finally {
-      if (btn) { btn.textContent = '📍 实时定位'; btn.disabled = false; }
+      if (btn) { btn.textContent = '📍 实时定位+天气'; btn.disabled = false; }
       if (railBtn) railBtn.classList.remove('spinning');
     }
   }
@@ -1237,6 +1294,7 @@
         arr.splice(b.dataset.del, 1);
         YinjiApp.storage.savePresets(arr);
         renderPresets();
+  renderLocationHistory();
       };
     });
   }
@@ -1262,6 +1320,7 @@
     });
     YinjiApp.storage.savePresets(arr);
     renderPresets();
+  renderLocationHistory();
     showToast('当前水印预设已保存');
   };
 
@@ -1270,6 +1329,7 @@
   if (YinjiApp.batch && YinjiApp.batch.init) YinjiApp.batch.init();
   if (YinjiApp.collageStudio && YinjiApp.collageStudio.init) YinjiApp.collageStudio.init();
   renderPresets();
+  renderLocationHistory();
 
   const runtimeEl = $('lblRuntimeEnv');
   if (runtimeEl && YinjiApp.native) {

@@ -362,6 +362,24 @@
   function init() {
     const saved = YinjiApp.storage && YinjiApp.storage.loadBatchState ? YinjiApp.storage.loadBatchState() : null;
     if (saved && saved.collageLayout) studio.layout = saved.collageLayout;
+    if (saved && saved.collageTheme) studio.theme = saved.collageTheme;
+
+    const btnTheme = $('btnToggleCollageTheme');
+    const syncThemeBtn = () => {
+      if (btnTheme) {
+        btnTheme.textContent = studio.theme === 'dark' ? '🌙' : '☀️';
+        btnTheme.title = studio.theme === 'dark' ? '深色拼图底板（点击切白底）' : '白底公文拼图（点击切深色）';
+      }
+    };
+    syncThemeBtn();
+    if (btnTheme) {
+      btnTheme.onclick = () => {
+        studio.theme = studio.theme === 'dark' ? 'light' : 'dark';
+        syncThemeBtn();
+        if (YinjiApp.storage) YinjiApp.storage.saveBatchState({ collageTheme: studio.theme });
+        showToast(studio.theme === 'dark' ? '拼图已切至：🌙 深色高级风' : '拼图已切至：☀️ 白底公文汇报风', 1500);
+      };
+    }
 
     if ($('btnToggleLiveCollage')) {
       $('btnToggleLiveCollage').onclick = () => setLiveActive(!studio.liveActive, true);

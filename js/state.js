@@ -72,6 +72,7 @@
   const WM_STATE_KEY = 'ruiyin_wm_state_v1';
   const WM_LOGO_KEY = 'ruiyin_wm_logo_v1';
   const BATCH_STATE_KEY = 'ruiyin_batch_state_v1';
+  const LOC_HISTORY_KEY = 'ruiyin_loc_history_v1';
 
   const PERSIST_WM_FIELDS = [
     'template', 'timeSep', 'secStyle',
@@ -177,6 +178,28 @@
     saveLogoImage,
     clearLogoImage,
     loadBatchState,
-    saveBatchState
+    saveBatchState,
+    getLocHistory() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(LOC_HISTORY_KEY) || '[]');
+        return Array.isArray(arr) ? arr.slice(0, 8) : [];
+      } catch {
+        return [];
+      }
+    },
+    addLocHistory(addr) {
+      const clean = String(addr || '').trim();
+      if (!clean) return [];
+      const cur = this.getLocHistory().filter((x) => x !== clean);
+      cur.unshift(clean);
+      const next = cur.slice(0, 8);
+      try { localStorage.setItem(LOC_HISTORY_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    },
+    removeLocHistory(addr) {
+      const next = this.getLocHistory().filter((x) => x !== addr);
+      try { localStorage.setItem(LOC_HISTORY_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    }
   };
 })(window);

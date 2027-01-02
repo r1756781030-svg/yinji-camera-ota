@@ -250,13 +250,49 @@
   }
 
   /**
-   * 4) 原生 Android 实时定位（直接 nativePromise 调用 + 4 源中文逆地理编码 + 离线城市兜底）
+   * 3.5) 免费免 Key 实时气象获取（Open-Meteo，3秒超时静默降级，绝不阻塞定位）
+   */
+  function wmoCodeToZh(code) {
+    const c = Number(code);
+    if (c === 0) return '晴';
+    if (c === 1 || c === 2) return '多云';
+    if (c === 3) return '阴';
+    if (c === 45 || c === 48) return '雾';
+    if ((c >= 51 && c <= 57) || c === 61 || c === 80) return '小雨';
+    if (c === 63 || c === 81) return '中雨';
+    if (c === 65 || c === 82 || c === 66 || c === 67) return '大雨';
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return '降雪';
+    if (c >= 95) return '雷阵雨';
+    return '多云';
+  }
+
+  async function fetchLiveWeather(lat, lng) {
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 3200) : null;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat.toFixed(4))}&longitude=${encodeURIComponent(lng.toFixed(4))}&current=temperature_2m,weather_code&timezone=auto`;
+      const res = await fetch(url, { signal: controller ? controller.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return '';
+      const d = await res.json();
+      const cur = d && d.current;
+      if (cur && typeof cur.temperature_2m === 'number') {
+        const desc = wmoCodeToZh(cur.weather_code);
+        return `${desc} ${Math.round(cur.temperature_2m)}°C`;
+      }
+    } catch {}
+    return '';
+  }
+
+  /**
+   * 4) 原生 Android 实时定位（直接 nativePromise 调用 + 4 源中文逆地理编码 + 实时天气同步）
    */
   async function getCurrentLocation() {
     if (isNative()) {
       const loc = await callNative('YinjiLocation', 'getLocation', {});
       const lat = Number(loc.latitude);
       const lng = Number(loc.longitude);
+      const weatherPromise = fetchLiveWeather(lat, lng);
       let address = (loc.address || '').trim();
       let source = loc.geocodeSource || '原生';
 
@@ -268,6 +304,7 @@
         address = nearestOfflineCity(lat, lng);
         source = '离线城市兜底';
       }
+      const weather = await weatherPromise;
 
       return {
         latitude: lat,
@@ -275,6 +312,7 @@
         altitude: loc.hasAltitude ? Number(loc.altitude) : null,
         accuracy: loc.accuracy ? Number(loc.accuracy) : null,
         address,
+        weather,
         source,
         fromCache: Boolean(loc.fromCache)
       };
@@ -300,13 +338,18 @@
     }
     const lat = pos.coords.latitude;
     const lng = pos.coords.longitude;
-    const address = (await reverseGeocodeWebFallback(lat, lng)) || nearestOfflineCity(lat, lng);
+    const [addr, weather] = await Promise.all([
+      reverseGeocodeWebFallback(lat, lng),
+      fetchLiveWeather(lat, lng)
+    ]);
+    const address = addr || nearestOfflineCity(lat, lng);
     return {
       latitude: lat,
       longitude: lng,
       altitude: pos.coords.altitude,
       accuracy: pos.coords.accuracy,
       address,
+      weather,
       source: '浏览器定位',
       fromCache: false
     };

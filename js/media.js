@@ -440,11 +440,51 @@
     }
   }
 
+  let isSnapping = false;
+
+  function dataUrlToBlob(dataUrl) {
+    try {
+      const parts = dataUrl.split(',');
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      const bin = atob(parts[1] || '');
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return new Blob([u8], { type: mime });
+    } catch {
+      return null;
+    }
+  }
+
+  function loadCanvasFromDataUrl(dataUrl) {
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = im.width;
+        c.height = im.height;
+        c.getContext('2d').drawImage(im, 0, 0);
+        resolve(c);
+      };
+      im.onerror = () => resolve(null);
+      im.src = dataUrl;
+    });
+  }
+
   async function snapLivePhoto() {
     if (!state.camReady) {
       showToast('请先开启摄像头');
       return;
     }
+    if (isSnapping) return;
+    isSnapping = true;
+    try {
+      await snapLivePhotoInner();
+    } finally {
+      isSnapping = false;
+    }
+  }
+
+  async function snapLivePhotoInner() {
     const s = (YinjiApp.settingsApi && YinjiApp.settingsApi.settings) || {};
 
     // 拍照防抖：短暂停顿稳定画面
@@ -479,16 +519,18 @@
         const wmBase64 = renderTransparentWatermarkBase64(wmW, wmH);
         showToast('正在合成原厂高清水印照...');
         const liveColActive = Boolean(YinjiApp.collageStudio && YinjiApp.collageStudio.liveActive);
+        const needPreviewBack = liveColActive || Boolean(s.confirmAfterCapture) || true;
         const res = await YinjiApp.nativeCam.takePhotoWithWatermark({
           fileName: fname,
           watermarkPngBase64: wmBase64,
           saveRawOrig: Boolean(s.saveOrigPhoto),
           selfieMirror: Boolean(s.selfieMirror),
-          autoSave: true,
-          returnImageDataUrl: liveColActive,
+          autoSave: !s.confirmAfterCapture,
+          returnImageDataUrl: needPreviewBack,
           maxLongEdge: resMap[s.photoRes] || 2560,
           targetAspect: (mainCanvas.width || 720) / (mainCanvas.height || 1280)
         });
+        const bestDataUrl = (res && (res.collageDataUrl || res.thumbDataUrl)) || '';
         if (res && res.thumbDataUrl) {
           const thumb = $('lastThumbImg');
           const ph = $('lastThumbPlaceholder');
@@ -498,8 +540,24 @@
             if (ph) ph.style.display = 'none';
           }
         }
-        if (liveColActive && res && (res.collageDataUrl || res.thumbDataUrl)) {
-          YinjiApp.collageStudio.addLiveShot(res.collageDataUrl || res.thumbDataUrl, {
+        // 同步写入最近成片缓存，确保点击左下角缩略图可立即回看/分享/快速加字！
+        if (bestDataUrl) {
+          const previewBlob = dataUrlToBlob(bestDataUrl);
+          if (previewBlob) {
+            state.lastBlob = previewBlob;
+            state.lastFileName = fname;
+            state.lastMediaType = 'image';
+          }
+          if (s.confirmAfterCapture && !liveColActive) {
+            state.lastPhotoCanvas = await loadCanvasFromDataUrl(bestDataUrl);
+            if (previewBlob) {
+              openResultModal('image', previewBlob, fname, '拍摄后确认 · 可快速加字标注');
+            }
+            return;
+          }
+        }
+        if (liveColActive && bestDataUrl) {
+          YinjiApp.collageStudio.addLiveShot(bestDataUrl, {
             dateMs: getActiveDate().getTime(),
             location: state.location,
             note: state.note || state.title
@@ -862,9 +920,13 @@
         <img src="${p.url}" alt="" />
         <span class="photo-thumb-idx">#${idx + 1}</span>
         <button class="photo-thumb-del" data-del-photo="${idx}" aria-label="移除照片">×</button>
-        <span class="photo-thumb-time">${dp.h}:${dp.m}:${dp.s}</span>`;
+        <div class="photo-thumb-foot">
+          ${idx === state.photoIdx && idx > 0 ? `<button class="photo-mv-btn" data-mv-photo="${idx}" data-dir="-1">◀</button>` : ''}
+          <span class="photo-thumb-time">${dp.h}:${dp.m}:${dp.s}</span>
+          ${idx === state.photoIdx && idx < state.photos.length - 1 ? `<button class="photo-mv-btn" data-mv-photo="${idx}" data-dir="1">▶</button>` : ''}
+        </div>`;
       card.onclick = (e) => {
-        if (e.target && e.target.closest && e.target.closest('[data-del-photo]')) return;
+        if (e.target && e.target.closest && (e.target.closest('[data-del-photo]') || e.target.closest('[data-mv-photo]'))) return;
         state.photoIdx = idx;
         renderPhotoStrip();
         if (YinjiApp.batch) {
@@ -873,6 +935,25 @@
         }
       };
       strip.appendChild(card);
+    });
+
+    strip.querySelectorAll('[data-mv-photo]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const i = parseInt(btn.dataset.mvPhoto, 10);
+        const dir = parseInt(btn.dataset.dir, 10);
+        const target = i + dir;
+        if (target < 0 || target >= state.photos.length) return;
+        const tmp = state.photos[i];
+        state.photos[i] = state.photos[target];
+        state.photos[target] = tmp;
+        state.photoIdx = target;
+        if (YinjiApp.batch) {
+          YinjiApp.batch.rebuildTimeline(false);
+          YinjiApp.batch.syncBatchUI();
+        }
+        renderPhotoStrip();
+      };
     });
 
     strip.querySelectorAll('[data-del-photo]').forEach((btn) => {
@@ -1035,7 +1116,13 @@
     showToast('拼图引擎未初始化');
   }
 
+  let lastResultObjectUrl = '';
+
   function openResultModal(type, blob, fileName, title) {
+    if (lastResultObjectUrl) {
+      try { URL.revokeObjectURL(lastResultObjectUrl); } catch {}
+      lastResultObjectUrl = '';
+    }
     state.lastBlob = blob;
     state.lastFileName = fileName;
     state.lastMediaType = type;
@@ -1058,6 +1145,7 @@
     }
 
     const url = URL.createObjectURL(blob);
+    lastResultObjectUrl = url;
     const rv = $('resultVideo');
     const ri = $('resultImg');
     const qaRow = $('quickAnnotateRow');

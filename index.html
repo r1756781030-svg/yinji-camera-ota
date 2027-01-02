@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icons/app-icon-512.png" />
   <title>锐印相机</title>
-  <link rel="stylesheet" href="./css/app.css?v=2027010128" />
+  <link rel="stylesheet" href="./css/app.css?v=2027010129" />
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -176,8 +176,9 @@
             <option value="long_v">长图</option>
             <option value="left_right">左图右字</option>
           </select>
+          <button class="btn btn-light" id="btnToggleCollageTheme" style="padding:8px 7px;font-size:12px;white-space:nowrap;" title="切换拼图白底/深色风">☀️</button>
           <button class="btn btn-green" id="btnMakeCollage" style="padding:8px 10px;font-size:12px;white-space:nowrap;">🧩 拼图</button>
-          <button class="btn btn-light" id="btnStartLiveCollageFromPhoto" style="padding:8px 8px;font-size:12px;white-space:nowrap;">📸 边拍边拼</button>
+          <button class="btn btn-light" id="btnStartLiveCollageFromPhoto" style="padding:8px 8px;font-size:12px;white-space:nowrap;">📸 边拍</button>
         </div>
       </div>
 
@@ -485,8 +486,9 @@
 
       <div class="pane" id="paneContent">
         <div class="field">
-          <label>地点显示名称 <button class="mini-btn" id="btnGetGPS" style="background:var(--primary);">📍 实时定位</button></label>
+          <label>地点显示名称 <span style="display:inline-flex;gap:5px;"><button class="mini-btn" id="btnPinLocation" style="background:rgba(246,193,66,0.22);color:#fde047;">📌 存常用</button><button class="mini-btn" id="btnGetGPS" style="background:var(--primary);">📍 实时定位+天气</button></span></label>
           <input class="inp" id="inpLocation" value="北京市朝阳区 · 建国门外大街" />
+          <div id="locHistoryBar" class="loc-hist-bar" style="display:none;"></div>
           <div id="locStatusHint" style="display:none;font-size:11px;margin-top:2px;"></div>
         </div>
         <div class="field-row">
@@ -926,19 +928,19 @@
   <video id="srcVideo" playsinline webkit-playsinline preload="auto" class="offscreen-video"></video>
 
   <!-- 本地模块化脚本（零外部 CDN） -->
-  <script src="./js/config.js?v=2027010128"></script>
-  <script src="./js/state.js?v=2027010128"></script>
-  <script src="./js/time-engine.js?v=2027010128"></script>
-  <script src="./js/settings.js?v=2027010128"></script>
-  <script src="./js/watermark-pack.js?v=2027010128"></script>
-  <script src="./js/watermark.js?v=2027010128"></script>
-  <script src="./js/batch-studio.js?v=2027010128"></script>
-  <script src="./js/collage-studio.js?v=2027010128"></script>
-  <script src="./js/native-bridge.js?v=2027010128"></script>
-  <script src="./js/mp4-muxer.js?v=2027010128"></script>
-  <script src="./js/mp4-recorder.js?v=2027010128"></script>
-  <script src="./js/media.js?v=2027010128"></script>
-  <script src="./js/updater.js?v=2027010128"></script>
-  <script src="./js/app.js?v=2027010128"></script>
+  <script src="./js/config.js?v=2027010129"></script>
+  <script src="./js/state.js?v=2027010129"></script>
+  <script src="./js/time-engine.js?v=2027010129"></script>
+  <script src="./js/settings.js?v=2027010129"></script>
+  <script src="./js/watermark-pack.js?v=2027010129"></script>
+  <script src="./js/watermark.js?v=2027010129"></script>
+  <script src="./js/batch-studio.js?v=2027010129"></script>
+  <script src="./js/collage-studio.js?v=2027010129"></script>
+  <script src="./js/native-bridge.js?v=2027010129"></script>
+  <script src="./js/mp4-muxer.js?v=2027010129"></script>
+  <script src="./js/mp4-recorder.js?v=2027010129"></script>
+  <script src="./js/media.js?v=2027010129"></script>
+  <script src="./js/updater.js?v=2027010129"></script>
+  <script src="./js/app.js?v=2027010129"></script>
 </body>
 </html>

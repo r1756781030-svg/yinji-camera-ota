@@ -314,10 +314,29 @@ html.native-cam-active #mainCanvas {
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
+.photo-thumb-foot {
+  display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%;
+}
 .photo-thumb-time {
   font-size: 9.5px; font-weight: 700; color: #334155;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.photo-mv-btn {
+  width: 14px; height: 14px; border-radius: 4px;
+  background: #dbeafe; color: #1d4ed8; font-size: 8.5px; font-weight: 900;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.loc-hist-bar {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px;
+}
+.loc-hist-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.32);
+  color: #bfdbfe; border-radius: 99px; padding: 3px 9px; font-size: 11px; font-weight: 600;
+  max-width: 100%;
+}
+.loc-hist-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 185px; }
+.loc-hist-del { color: #94a3b8; font-size: 12px; font-weight: 800; padding-left: 2px; }
 .batch-tool-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .batch-tool-btn {
   background: #ffffff; border: 1px solid #d1d5db; color: #1f2937;
