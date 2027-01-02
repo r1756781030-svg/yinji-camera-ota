@@ -358,6 +358,9 @@
       const dataUrl = c.toDataURL('image/jpeg', 0.90);
       if (p === 0) firstPageDataUrl = dataUrl;
       pdfPages.push({ width: A4W, height: A4H, jpegBytes: dataUrlToUint8Array(dataUrl) });
+      // 主动回收 A4 大画布显存，避免 30~50 张长报告在低配安卓机 OOM
+      c.width = 1;
+      c.height = 1;
     }
 
     $('exportFill').style.width = '96%';

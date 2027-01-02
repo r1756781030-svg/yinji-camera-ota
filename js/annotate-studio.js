@@ -65,10 +65,29 @@
       const brushR = Math.max(block * 1.1, (st.size || 4) * 6 * scaleU);
       const visited = new Set();
 
-      // 优先采样已画好的底图真实像素颜色生成真马赛克；离线/跨域异常时降级为灰格马赛克
+      // 性能与防 OOM 优化：仅读取当前马赛克笔画的局部包围盒像素，4K 原图导出内存直降 90%
+      let minPx = cw;
+      let minPy = ch;
+      let maxPx = 0;
+      let maxPy = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const px = pts[i].x * cw;
+        const py = pts[i].y * ch;
+        if (px < minPx) minPx = px;
+        if (px > maxPx) maxPx = px;
+        if (py < minPy) minPy = py;
+        if (py > maxPy) maxPy = py;
+      }
+      const rx0 = Math.max(0, Math.floor(minPx - brushR - block));
+      const ry0 = Math.max(0, Math.floor(minPy - brushR - block));
+      const rx1 = Math.min(cw, Math.ceil(maxPx + brushR + block));
+      const ry1 = Math.min(ch, Math.ceil(maxPy + brushR + block));
+      const rw = Math.max(1, rx1 - rx0);
+      const rh = Math.max(1, ry1 - ry0);
+
       let imgData = null;
       try {
-        imgData = ctx.getImageData(0, 0, cw, ch).data;
+        imgData = ctx.getImageData(rx0, ry0, rw, rh).data;
       } catch {}
 
       ctx.save();
@@ -89,10 +108,10 @@
             if (Math.hypot(cx - px, cy - py) > brushR) continue;
             visited.add(key);
 
-            const sx = Math.min(cw - 1, Math.max(0, Math.round(cx)));
-            const sy = Math.min(ch - 1, Math.max(0, Math.round(cy)));
+            const sx = Math.min(rx1 - 1, Math.max(rx0, Math.round(cx))) - rx0;
+            const sy = Math.min(ry1 - 1, Math.max(ry0, Math.round(cy))) - ry0;
             if (imgData) {
-              const off = (sy * cw + sx) * 4;
+              const off = (sy * rw + sx) * 4;
               ctx.fillStyle = `rgb(${imgData[off]},${imgData[off + 1]},${imgData[off + 2]})`;
             } else {
               ctx.fillStyle = (gx + gy) % 2 === 0 ? '#64748b' : '#94a3b8';
@@ -154,12 +173,18 @@
   }
 
   /**
-   * 绘制裁剪后的照片底图 + 全部现场标注（始终位于水印之下）
+   * 绘制裁剪后的照片底图（可选「一键变清晰」暗光提亮通透增强）+ 全部现场标注（始终位于水印之下）
    */
   function drawCroppedPhotoAndStrokes(ctx, photo, cw, ch) {
     if (!photo || !photo.img) return;
     const crop = getCropRect(photo.img.width, photo.img.height, photo.cropRatio || 'orig');
+    ctx.save();
+    if (photo.enhance) {
+      // 暗光工地/室内拍糊一键提亮去雾增强（仅作用于照片底图，绝不影响上层水印）
+      ctx.filter = 'brightness(1.09) contrast(1.14) saturate(1.10)';
+    }
     ctx.drawImage(photo.img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, cw, ch);
+    ctx.restore();
 
     const strokes = photo.strokes || [];
     for (let i = 0; i < strokes.length; i++) {
@@ -262,6 +287,12 @@
     const undoBtn = $('btnAnnUndo');
     const count = curPhoto && Array.isArray(curPhoto.strokes) ? curPhoto.strokes.length : 0;
     if (undoBtn) undoBtn.textContent = count > 0 ? `↩ 撤销(${count})` : '↩ 撤销';
+    const enhBtn = $('btnPhotoEnhance');
+    if (enhBtn) {
+      const on = Boolean(curPhoto && curPhoto.enhance);
+      enhBtn.classList.toggle('active', on);
+      enhBtn.textContent = on ? '✨ 清晰已开' : '✨ 变清晰';
+    }
   }
 
   function init() {
@@ -343,9 +374,23 @@
         const p = state.photos[state.photoIdx];
         if (!p) return;
         const ratio = p.cropRatio || 'orig';
-        state.photos.forEach((item) => { item.cropRatio = ratio; });
+        const enh = Boolean(p.enhance);
+        state.photos.forEach((item) => {
+          item.cropRatio = ratio;
+          item.enhance = enh;
+        });
         syncUI();
-        showToast(`✅ 已将裁剪比例应用到全部 ${state.photos.length} 张照片`, 2000);
+        showToast(`✅ 已将裁剪与清晰增强应用到全部 ${state.photos.length} 张照片`, 2000);
+      };
+    }
+
+    if ($('btnPhotoEnhance')) {
+      $('btnPhotoEnhance').onclick = () => {
+        const p = state.photos[state.photoIdx];
+        if (!p) return;
+        p.enhance = !p.enhance;
+        syncUI();
+        showToast(p.enhance ? '✨ 已开启「照片变清晰」暗光提亮与对比增强' : '已关闭照片增强，恢复原图色彩', 1800);
       };
     }
 

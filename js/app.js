@@ -1453,9 +1453,61 @@
     });
     YinjiApp.storage.savePresets(arr);
     renderPresets();
-  renderLocationHistory();
     showToast('当前水印预设已保存');
   };
+
+  // ---------- 个人配置一键备份与换机导入恢复 ----------
+  if ($('btnBackupConfig')) {
+    $('btnBackupConfig').onclick = async () => {
+      try {
+        const jsonText = YinjiApp.storage.exportAllConfigJson();
+        const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+        const dp = YinjiApp.time.formatDateParts(new Date());
+        const fname = `锐印配置备份_${dp.dateStr.replace(/-/g, '')}_${dp.h}${dp.m}.json`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(jsonText).catch(() => {});
+        }
+        if (YinjiApp.media && YinjiApp.media.openResultModal) {
+          YinjiApp.media.openResultModal(
+            'document',
+            blob,
+            fname,
+            '📦 个人全部配置已打包备份',
+            { docKind: '配置备份 (JSON)', docSummary: '已同步复制到剪贴板 · 可发微信给自己或同事一键导入' }
+          );
+        }
+      } catch (err) {
+        showToast('备份配置失败：' + ((err && err.message) || err));
+      }
+    };
+  }
+  if ($('btnRestoreConfig')) {
+    $('btnRestoreConfig').onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json,text/plain';
+      inp.onchange = (ev) => {
+        const f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            YinjiApp.storage.importAllConfigJson(String(r.result || ''));
+            if (YinjiApp.syncWatermarkFormFromState) YinjiApp.syncWatermarkFormFromState();
+            renderPresets();
+            renderLocationHistory();
+            buildTemplateCategories();
+            buildTemplateCards();
+            showToast('✅ 已成功恢复全部模板、常用地点、收藏与预设！', 2800);
+          } catch (err) {
+            showToast('⚠️ 导入失败：' + ((err && err.message) || '配置文件无效'), 3200);
+          }
+        };
+        r.readAsText(f);
+      };
+      inp.click();
+    };
+  }
 
   // ---------- 启动初始化 ----------
   settingsApi.init();

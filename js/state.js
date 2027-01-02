@@ -217,6 +217,42 @@
       const next = exists ? cur.filter((x) => x !== tplId) : [tplId, ...cur];
       try { localStorage.setItem(FAV_TPLS_KEY, JSON.stringify(next)); } catch {}
       return { fav: !exists, list: next };
+    },
+    exportAllConfigJson() {
+      const wm = {};
+      PERSIST_WM_FIELDS.forEach((k) => { wm[k] = YinjiApp.state[k]; });
+      return JSON.stringify({
+        schema: 'ruiyin-config-v1',
+        exportedAt: new Date().toISOString(),
+        watermark: wm,
+        presets: this.getPresets(),
+        locHistory: this.getLocHistory(),
+        favTemplates: this.getFavTemplates(),
+        batch: loadBatchState() || {}
+      }, null, 2);
+    },
+    importAllConfigJson(rawText) {
+      const parsed = JSON.parse(String(rawText || '').trim());
+      if (!parsed || parsed.schema !== 'ruiyin-config-v1') {
+        throw new Error('配置格式不正确（需为锐印相机导出的配置备份）');
+      }
+      if (parsed.watermark && typeof parsed.watermark === 'object') {
+        PERSIST_WM_FIELDS.forEach((k) => {
+          if (Object.prototype.hasOwnProperty.call(parsed.watermark, k) && parsed.watermark[k] !== undefined && parsed.watermark[k] !== null) {
+            YinjiApp.state[k] = parsed.watermark[k];
+          }
+        });
+        saveWatermarkState(true);
+      }
+      if (Array.isArray(parsed.presets)) this.savePresets(parsed.presets);
+      if (Array.isArray(parsed.locHistory)) {
+        try { localStorage.setItem(LOC_HISTORY_KEY, JSON.stringify(parsed.locHistory.slice(0, 8))); } catch {}
+      }
+      if (Array.isArray(parsed.favTemplates)) {
+        try { localStorage.setItem(FAV_TPLS_KEY, JSON.stringify(parsed.favTemplates)); } catch {}
+      }
+      if (parsed.batch && typeof parsed.batch === 'object') saveBatchState(parsed.batch, true);
+      return true;
     }
   };
 })(window);

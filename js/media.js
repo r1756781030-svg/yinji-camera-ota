@@ -1037,7 +1037,7 @@
       return;
     }
     const batch = YinjiApp.batch;
-    const hasCustomEdits = state.photos.some((p) => (p.strokes && p.strokes.length) || (p.cropRatio && p.cropRatio !== 'orig'));
+    const hasCustomEdits = state.photos.some((p) => (p.strokes && p.strokes.length) || (p.cropRatio && p.cropRatio !== 'orig') || p.enhance);
     if (batch && !batch.wmEnabled && !batch.textEnabled && !hasCustomEdits) {
       showToast('请至少开启「批量加文字」「批量加水印」或进行标注/裁剪');
       return;
